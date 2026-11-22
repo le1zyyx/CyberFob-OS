@@ -1,0 +1,25 @@
+PROJECT_STATE.md
+.opencode/
+.claude/
+.vscode/
+.venv/
+node_modules/
+build/
+build-asan/
+build-web/
+build-pub/
+out/
+sim/web/cyberfob.js
+sim/web/cyberfob.wasm
+firmware/build/
+firmware/build-release/
+firmware/managed_components/
+firmware/sdkconfig
+firmware/sdkconfig.old
+backup/
+private/
+.DS_Store
+
+# local workspace files
+AGENTS.md
+CLAUDE.md

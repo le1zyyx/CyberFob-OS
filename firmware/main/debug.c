@@ -1,0 +1,188 @@
+/* The debug link over USB and Bluetooth: a status line a second, the settings out, and text commands in.
+   tools/fobdebug.py talks to it over USB; docs/debug.html over Bluetooth. Lines out start with '@':
+     @S {json}   now: screen, watchface, theme, steps, battery, sound, alarm, the worst frame lately
+     @C {json}   everything the settings page shows (profile, links, face, timeout, volume, alarm, goal)
+   Commands in (the panel sends the same): name first|last|org, link i service|handle|url, config, open <app>,
+                home, btn <0|1>, theme <i>, face <0-4>, power <s>, bright <10-100>, privacy <i>,
+                vol <0-100>, mute <0|1>, goal <n>, alarm <h> <m> <0|1>, update, pm, bat [clear] */
+#include "board.h"
+#include "esp_pm.h"
+#include "driver/usb_serial_jtag.h"
+#include "esp_app_desc.h"
+#include "esp_task_wdt.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/task.h"
+#include "extra.h"
+#include "mic.h"
+#include "phone.h"
+#include "profile.h"
+#include "shell.h"
+#include "sound.h"
+#include "step.h"
+#include "theme.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <time.h>
+
+static QueueHandle_t ble_lines; /* commands from the BLE link, run here rather than in the BLE host task */
+
+static void put(const char *s) /* to USB, and to the page over Bluetooth when it is there */
+{
+    fputs(s, stdout), fflush(stdout);
+    if (ble_debug_on()) ble_debug_send(s, (int)strlen(s));
+}
+
+void debug_line(char *line)
+{
+    char l[160];
+    snprintf(l, sizeof l, "%s", line);
+    if (ble_lines) xQueueSend(ble_lines, l, 0);
+}
+
+static void json_str(char *b, size_t n, const char *s) /* a JSON string, quoted, with " and \ escaped */
+{
+    size_t k = 0;
+    if (k + 1 < n) b[k++] = '"';
+    for (; *s && k + 3 < n; s++) {
+        if (*s == '"' || *s == '\\') b[k++] = '\\';
+        b[k++] = *s;
+    }
+    if (k + 1 < n) b[k++] = '"';
+    b[k] = 0;
+}
+
+static void status(void)
+{
+    bool ch;
+    int bat = shell_battery_level(&ch);
+    int ah, am;
+    bool aon;
+    tool_alarm_get(&ah, &am, &aon);
+    static char b[640];
+    snprintf(b, sizeof b,
+             "@S {\"scr\":\"%s\",\"face\":%d,\"theme\":%d,\"steps\":%d,\"goal\":%d,\"best\":%d,\"bat\":%d,\"ch\":%d,"
+             "\"db\":%.0f,\"timeout\":%d,\"muted\":%d,\"vol\":%.2f,\"alarm\":[%d,%d,%d],\"state\":\"%s\",\"t\":%lld}\n",
+             shell_where(), shell_face(), theme_index(), step_count(), step_goal(), step_best(), bat, ch,
+             mic_on() ? mic_db() : -1, shell_timeout(), shell_muted(), sound_level(), ah, am, aon,
+             shell_state_text(), (long long)time(NULL));
+    put(b);
+}
+
+static void config(void) /* @C: everything the settings page shows */
+{
+    static char b[1600], t[260];
+    int ah, am;
+    bool aon;
+    tool_alarm_get(&ah, &am, &aon);
+    int n = snprintf(b, sizeof b, "@C {\"ver\":\"%s\",\"bright\":%d,\"theme\":%d,\"privacy\":%d,\"timeout\":%d,"
+                                  "\"muted\":%d,\"vol\":%.2f,\"face\":%d,\"goal\":%d,\"steps\":%d,\"best\":%d,\"alarm\":[%d,%d,%d]",
+                     esp_app_get_description()->version, settings_brightness(), theme_index(), phone_privacy(),
+                     shell_timeout(), shell_muted(), sound_level(), shell_face(), step_goal(), step_count(), step_best(),
+                     ah, am, aon);
+    const char *names[3] = {profile.first, profile.last, profile.org}, *keys[3] = {"first", "last", "org"};
+    for (int i = 0; i < 3; i++) json_str(t, sizeof t, names[i]), n += snprintf(b + n, sizeof b - n, ",\"%s\":%s", keys[i], t);
+    n += snprintf(b + n, sizeof b - n, ",\"links\":[");
+    for (int i = 0; i < PROFILE_LINKS; i++) {
+        const profile_link_t *l = &profile.link[i];
+        n += snprintf(b + n, sizeof b - n, "%s[", i ? "," : "");
+        json_str(t, sizeof t, l->service), n += snprintf(b + n, sizeof b - n, "%s,", t);
+        json_str(t, sizeof t, l->handle), n += snprintf(b + n, sizeof b - n, "%s,", t);
+        json_str(t, sizeof t, l->url), n += snprintf(b + n, sizeof b - n, "%s]", t);
+    }
+    snprintf(b + n, sizeof b - n, "]}\n");
+    put(b);
+}
+
+static void field(char *dst, size_t n, char **s) /* the next "|"-separated field of *s */
+{
+    char *e = strchr(*s, '|');
+    if (e) *e = 0;
+    snprintf(dst, n, "%s", *s);
+    *s = e ? e + 1 : *s + strlen(*s);
+}
+
+static void command(char *line)
+{
+    /* the profile, with spaces in it: name first|last|org, link i service|handle|url (an empty url clears it) */
+    if (!strncmp(line, "name ", 5) || !strncmp(line, "link ", 5)) {
+        char *s = line + 5;
+        ui_lock();
+        if (line[0] == 'n') {
+            field(profile.first, sizeof profile.first, &s), field(profile.last, sizeof profile.last, &s), field(profile.org, sizeof profile.org, &s);
+        } else {
+            int i = atoi(s);
+            char *sp = strchr(s, ' ');
+            if (i >= 0 && i < PROFILE_LINKS) {
+                profile_link_t *l = &profile.link[i];
+                s = sp ? sp + 1 : s + strlen(s);
+                field(l->service, sizeof l->service, &s), field(l->handle, sizeof l->handle, &s), field(l->url, sizeof l->url, &s);
+            }
+        }
+        profile_changed();
+        ui_unlock();
+        config();
+        return;
+    }
+    char *arg[20];
+    int n = 0;
+    for (char *t = strtok(line, " \t\r"); t && n < 20; t = strtok(NULL, " \t\r")) arg[n++] = t;
+    if (!n) return;
+    const char *c = arg[0];
+    int a1 = n > 1 ? atoi(arg[1]) : 0, a2 = n > 2 ? atoi(arg[2]) : 0;
+    if (!strcmp(c, "config")) { config(); return; }
+    if (!strcmp(c, "pm")) { esp_pm_dump_locks(stdout); return; } /* who keeps the chip awake */
+    if (!strcmp(c, "bat")) { if (n > 1 && !strcmp(arg[1], "clear")) batlog_clear(); batlog_dump(put); return; }
+    ui_lock();
+    if (!strcmp(c, "open") && n > 1) shell_open(arg[1]);
+    else if (!strcmp(c, "home")) shell_home();
+    else if (!strcmp(c, "btn") && n > 1) shell_button(a1), shell_button_up(a1); /* a press, let go at once */
+    else if (!strcmp(c, "update")) shell_updating(); /* the panel flashes next */
+    else if (!strcmp(c, "theme") && n > 1) shell_set_theme(a1);
+    else if (!strcmp(c, "face") && n > 1) shell_set_face(a1);
+    else if (!strcmp(c, "power") && n > 1) shell_set_timeout(a1);
+    else if (!strcmp(c, "bright") && n > 1) settings_bright(a1);
+    else if (!strcmp(c, "privacy") && n > 1) phone_set_privacy(a1);
+    else if (!strcmp(c, "vol") && n > 1) shell_set_volume(a1 < 0 ? 0 : a1 > 100 ? 1.0f : a1 / 100.0f);
+    else if (!strcmp(c, "mute") && n > 1) shell_set_mute(a1 != 0);
+    else if (!strcmp(c, "goal") && n > 1) step_set_goal(a1);
+    else if (!strcmp(c, "alarm") && n > 3) tool_alarm_set(a1, a2, atoi(arg[3]) != 0);
+    ui_unlock();
+    if (strcmp(c, "config") && strcmp(c, "pm") && strcmp(c, "bat")) settings_save();
+    config();
+}
+
+static void debug_task(void *arg)
+{
+    (void)arg;
+    ble_lines = xQueueCreateWithCaps(8, 160, MALLOC_CAP_SPIRAM); /* internal RAM is the scarce one */
+    if (!ble_lines) ble_lines = xQueueCreate(8, 160);
+    usb_serial_jtag_driver_config_t cfg = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
+    cfg.rx_buffer_size = 512;
+    if (usb_serial_jtag_driver_install(&cfg) != ESP_OK) {
+        /* keep running for BLE commands and status */
+    }
+    esp_task_wdt_add(NULL);
+    static char line[200];
+    int len = 0;
+    int64_t next_status = 0;
+    for (;;) {
+        uint8_t buf[64];
+        int r = usb_serial_jtag_read_bytes(buf, sizeof buf, pdMS_TO_TICKS(50));
+        for (int i = 0; i < r; i++) {
+            if (buf[i] == '\n') line[len] = 0, command(line), len = 0;
+            else if (len < (int)sizeof line - 1) line[len++] = (char)buf[i];
+        }
+        if (ble_lines) {
+            char bl[160];
+            while (xQueueReceive(ble_lines, bl, 0)) command(bl);
+        }
+        int64_t now = esp_timer_get_time();
+        if (now >= next_status) next_status = now + 1000000, status();
+        esp_task_wdt_reset();
+    }
+}
+
+void debug_start(void) { xTaskCreate(debug_task, "debug", 4096, NULL, 3, NULL); }
