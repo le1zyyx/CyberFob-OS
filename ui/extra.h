@@ -1,0 +1,61 @@
+/* Apps that live outside apps.c: the tools and the games. Registered in the app table. */
+#pragma once
+#include "lvgl.h"
+
+void tools_init(void);
+void tool_jiggler_open(lv_obj_t *scr);
+void tool_jiggler_close(void);
+void tool_macro_open(lv_obj_t *scr);
+void tool_macro_close(void);
+void tool_wheel_open(lv_obj_t *scr);
+void tool_wheel_close(void);
+void tool_pass_open(lv_obj_t *scr);
+void tool_pass_close(void);
+void tool_steps_open(lv_obj_t *scr);
+void tool_steps_close(void);
+void tool_compass_open(lv_obj_t *scr);
+void tool_compass_close(void);
+void tool_alarm_open(lv_obj_t *scr);
+void tool_alarm_close(void);
+void tool_find_open(lv_obj_t *scr);
+void tool_find_close(void);
+void tool_calc_open(lv_obj_t *scr);
+void tool_calc_close(void);
+void tool_level_open(lv_obj_t *scr);
+void tool_level_close(void);
+void tool_settings_open(lv_obj_t *scr);
+void tool_settings_close(void);
+void tool_level_imu(float ax, float ay, float az, float dt);
+void tool_bright_open(lv_obj_t *scr);
+void tool_bright_close(void);
+void tool_volume_open(lv_obj_t *scr);
+void tool_volume_close(void);
+void tool_alarm_tick(void);
+void tool_alarm_get(int *h, int *m, bool *on);
+void tool_alarm_set(int h, int m, bool on);
+void tools_on_alarm_save(void (*cb)(void));
+void tools_on_settings_save(void (*cb)(void));
+void tools_on_brightness(void (*cb)(int pct));
+void tool_settings_brightness(int pct);
+int tool_settings_brightness_get(void);
+
+void g_block_open(lv_obj_t *scr);
+void g_block_close(void);
+void g_snake_open(lv_obj_t *scr);
+void g_snake_close(void);
+void g_mines_open(lv_obj_t *scr);
+void g_mines_close(void);
+void g_2048_open(lv_obj_t *scr);
+void g_2048_close(void);
+void g_simon_open(lv_obj_t *scr);
+void g_simon_close(void);
+void g_flappy_open(lv_obj_t *scr);
+void g_flappy_close(void);
+void g_pong_open(lv_obj_t *scr);
+void g_pong_close(void);
+void g_decide_open(lv_obj_t *scr);
+void g_decide_close(void);
+void g_c4_open(lv_obj_t *scr);
+void g_c4_close(void);
+void g_duel_open(lv_obj_t *scr);
+void g_duel_close(void);
