@@ -1,0 +1,555 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CyberFob OS — панель</title>
+<style>
+:root{
+  --bg:#0a0a0b; --panel:#141416; --line:#26262a; --text:#f2f2f3; --dim:#9a9aa1; --faint:#5a5a62;
+  --accent:#ff5a1f; --good:#39ff88; --bad:#ff3b30; --radius:14px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font:14px/1.5 ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-decoration:none}
+h1,h2,h3{margin:0;font-weight:650;letter-spacing:-.01em}
+h1{font-size:26px}
+h2{font-size:22px}
+h3{font-size:15px}
+p{margin:0 0 10px}
+.muted{color:var(--dim);font-size:13px}
+.app{display:grid;grid-template-columns:320px 1fr;min-height:100vh}
+.rail{border-right:1px solid var(--line);padding:26px 22px;display:flex;flex-direction:column;gap:22px;position:sticky;top:0;height:100vh;overflow:auto}
+.brand{display:flex;align-items:baseline;gap:10px}
+.brand span{color:var(--dim);font-size:12px;text-transform:uppercase;letter-spacing:.14em}
+.device{border:1px solid var(--line);border-radius:var(--radius);padding:18px;background:var(--panel)}
+.screen{width:170px;height:170px;border-radius:50%;margin:0 auto 14px;background:#000;border:1px solid #2c2c30;position:relative;display:grid;place-items:center;overflow:hidden}
+.screen .t{font:600 30px/1 ui-monospace,SFMono-Regular,Menlo,monospace;letter-spacing:-.02em}
+.screen .f{position:absolute;bottom:30px;font-size:10px;color:var(--dim);text-transform:uppercase;letter-spacing:.12em}
+.screen .ring{position:absolute;inset:6px;border-radius:50%;background:conic-gradient(var(--accent) var(--p,0%),#18181b 0);mask:radial-gradient(closest-side,transparent 87%,#000 88%)}
+.status{display:flex;align-items:center;gap:8px;font-size:12px;color:var(--dim);justify-content:center;margin-bottom:12px}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--bad)}
+body.linked .dot{background:var(--good)}
+.facts{display:grid;grid-template-columns:auto 1fr;gap:6px 12px;margin:0 0 14px;font-size:12px}
+.facts dt{color:var(--faint)}
+.facts dd{margin:0;text-align:right;color:var(--text)}
+.connect{display:grid;gap:8px}
+button,.main{font:inherit;color:var(--text);background:#1d1d21;border:1px solid var(--line);border-radius:9px;padding:9px 12px;cursor:pointer;transition:.15s}
+button:hover{border-color:#3a3a42;background:#222227}
+button.main{background:var(--accent);color:#160900;border-color:transparent;font-weight:650}
+button.main:hover{filter:brightness(1.07)}
+button:disabled{opacity:.5;cursor:default}
+nav#tabs{display:grid;gap:4px}
+nav#tabs button{text-align:left;background:transparent;border-color:transparent;color:var(--dim);padding:8px 10px}
+nav#tabs button.on{background:var(--panel);border-color:var(--line);color:var(--text)}
+footer{margin-top:auto;color:var(--faint);font-size:11px;line-height:1.6}
+main{padding:34px 40px 60px;max-width:1060px}
+section[hidden]{display:none}
+.head{display:flex;justify-content:space-between;gap:20px;margin-bottom:22px;align-items:flex-start}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:16px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.card.wide{grid-column:1/-1}
+.card h3{margin-bottom:12px}
+label{display:block;color:var(--dim);font-size:12px;margin:10px 0 4px}
+input[type=text],input[type=url],input[type=number],input[type=time],select{width:100%;background:#0e0e10;border:1px solid var(--line);border-radius:8px;color:var(--text);font:inherit;padding:9px 10px}
+input:focus,select:focus{outline:1px solid var(--accent);border-color:var(--accent)}
+.row{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.badge{display:grid;grid-template-columns:1fr 190px;gap:20px;align-items:center}
+.preview{border:1px solid var(--line);border-radius:12px;padding:22px 14px;text-align:center;background:#0e0e10}
+.preview b{display:block;font-size:18px}
+.preview small{color:var(--faint)}
+.mark{width:52px;height:52px;border-radius:50%;border:5px solid var(--text);border-right-color:transparent;margin:0 auto 10px;position:relative}
+.mark::after{content:"";position:absolute;width:9px;height:9px;border-radius:50%;background:var(--text);right:-4px;top:5px}
+.links{display:grid;gap:8px;margin-top:10px}
+.link{display:grid;grid-template-columns:22px 1fr 1fr 1.4fr;gap:6px;align-items:center}
+.link.head-row{color:var(--faint);font-size:11px;text-transform:uppercase;letter-spacing:.08em}
+.link .n{color:var(--faint);font-size:12px}
+.toggle{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:8px 0;border-bottom:1px solid var(--line)}
+.toggle:last-child{border-bottom:0}
+.toggle small{display:block;color:var(--faint);font-size:11px;margin-top:2px}
+.switch{position:relative;display:inline-block;width:42px;height:24px;flex:none;margin:0}
+.switch input{opacity:0;width:0;height:0}
+.switch span{position:absolute;inset:0;background:#2a2a30;border-radius:24px;transition:.2s;cursor:pointer}
+.switch span::before{content:"";position:absolute;width:18px;height:18px;border-radius:50%;background:#fff;top:3px;left:3px;transition:.2s}
+.switch input:checked+span{background:var(--accent)}
+.switch input:checked+span::before{transform:translateX(18px)}
+.range{display:flex;align-items:center;gap:10px}
+.range input{flex:1;accent-color:var(--accent)}
+.range output{min-width:46px;text-align:right;color:var(--text);font-variant-numeric:tabular-nums}
+.saved{color:var(--good);font-size:12px;opacity:0;transition:.2s}
+.saved.show{opacity:1}
+.notice{border:1px solid #5a2010;background:#1c0d08;color:#ffb28f;padding:10px 14px;border-radius:10px;margin-bottom:18px}
+.steps{display:grid;gap:10px;padding-left:18px;color:var(--dim);font-size:13px}
+.steps b{color:var(--text);display:block}
+.steps .muted{font-size:12px}
+.flashbox{display:grid;grid-template-columns:150px 1fr;gap:20px;align-items:center}
+.bar{height:8px;background:#0e0e10;border-radius:8px;overflow:hidden}
+.bar i{display:block;height:100%;width:0;background:var(--accent);transition:width .2s}
+details{margin-top:14px}
+summary{cursor:pointer;color:var(--dim)}
+code{background:#0e0e10;border:1px solid var(--line);border-radius:5px;padding:1px 5px;font-size:12px}
+@media (max-width:900px){
+  .app{grid-template-columns:1fr}
+  .rail{position:static;height:auto;border-right:0;border-bottom:1px solid var(--line)}
+  main{padding:24px 18px 50px}
+  .badge{grid-template-columns:1fr}
+  .fields{grid-template-columns:1fr}
+  .link{grid-template-columns:22px 1fr;grid-auto-rows:auto}
+  .link.head-row{display:none}
+  .flashbox{grid-template-columns:1fr}
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <aside class="rail">
+    <div class="brand"><h1>CyberFob</h1><span>панель</span></div>
+
+    <div class="device">
+      <div class="screen"><div class="ring" id="ring"></div><div class="t" id="clock">--:--</div><div class="f" id="faceName">Кибер</div></div>
+      <div class="status"><span class="dot"></span><span id="state">Не подключён</span></div>
+      <dl class="facts">
+        <dt>Экран</dt><dd id="scr">—</dd>
+        <dt>Батарея</dt><dd id="bat">—</dd>
+        <dt>Шаги</dt><dd id="steps">—</dd>
+        <dt>Прошивка</dt><dd id="ver">—</dd>
+      </dl>
+      <div class="connect">
+        <button class="main" id="usb">Подключить по кабелю</button>
+        <button id="ble">Без кабеля, по Bluetooth</button>
+      </div>
+    </div>
+
+    <nav id="tabs">
+      <button data-tab="settings" class="on">Настройки</button>
+      <button data-tab="flash">Прошить или обновить</button>
+      <button data-tab="dev">Для разработчиков</button>
+    </nav>
+
+    <footer>Работает в Chrome и Edge. Ничего не устанавливается: страница говорит с брелоком прямо из браузера.
+      <a href="https://github.com/le1zyyx/CyberFob-OS" target="_blank" rel="noopener">Исходный код</a></footer>
+  </aside>
+
+  <main>
+    <div class="notice" id="nobrowser" hidden>
+      Этот браузер не умеет работать с брелоком. Открой страницу в <b>Google Chrome</b> или <b>Microsoft Edge</b> на компьютере.
+    </div>
+
+    <section data-tab="settings">
+      <div class="head"><div>
+        <h2>Настройки</h2>
+        <p id="needlink" class="muted">Подключи брелок кнопкой «Подключить по кабелю»: текущие настройки загрузятся сюда. Изменения сохраняются в самом брелоке.</p>
+      </div></div>
+
+      <div class="cards">
+        <div class="card">
+          <h3>Экран</h3>
+          <div><label for="face">Циферблат (свайп влево и вправо)</label>
+            <select id="face">
+              <option value="0">Киберпанк, цифры</option>
+              <option value="1">Матрица, дождь</option>
+              <option value="2">Хронограф, стрелки</option>
+              <option value="3">Минимализм</option>
+              <option value="4">Спорт, кольца</option>
+            </select></div>
+          <div><label for="theme">Оформление меню и приложений</label>
+            <select id="theme">
+              <option value="0">Тишина</option>
+              <option value="1">Приборка</option>
+              <option value="2">Apple</option>
+              <option value="3">Диагностика</option>
+              <option value="4">Ультра</option>
+              <option value="5">Сланец</option>
+              <option value="6">Nothing</option>
+              <option value="7">Матрица</option>
+            </select></div>
+          <div><label for="power">Гасить экран, если не трогать</label>
+            <select id="power">
+              <option value="15">через 15 секунд</option>
+              <option value="30">через 30 секунд</option>
+              <option value="60">через 1 минуту</option>
+              <option value="120">через 2 минуты</option>
+              <option value="300">через 5 минут</option>
+              <option value="0">никогда</option>
+            </select></div>
+          <div><label for="bright">Яркость</label>
+            <div class="range"><input type="range" id="bright" min="10" max="100" step="5" value="80"><output id="brightOut">80%</output></div></div>
+          <p class="muted">Игры и активные инструменты не дают экрану погаснуть. На циферблате брелок экономит заряд: свет гаснет, Bluetooth спит до пробуждения.</p>
+        </div>
+
+        <div class="card">
+          <h3>Звук</h3>
+          <div class="toggle"><div>Тихий режим<small>все отклики и будильник без звука</small></div>
+            <label class="switch"><input type="checkbox" id="mute" aria-label="Тихий режим"><span></span></label></div>
+          <div><label for="vol">Громкость откликов</label>
+            <div class="range"><input type="range" id="vol" min="0" max="100" step="5" value="50"><output id="volOut">50%</output></div></div>
+          <p class="muted">Отклики короткие и мягкие: тихий щелчок, два тона подтверждения, спокойная фраза будильника.</p>
+        </div>
+
+        <div class="card">
+          <h3>Активность</h3>
+          <div><label for="goal">Цель по шагам за день</label><input type="number" id="goal" min="1000" max="50000" step="500" value="8000"></div>
+          <div><label for="alarm">Будильник</label>
+            <div class="row" style="margin-top:0"><input type="time" id="alarm" value="07:30" style="max-width:150px">
+            <label class="switch"><input type="checkbox" id="alarmOn" aria-label="Будильник"><span></span></label></div></div>
+          <p class="muted">Шаги считает акселерометр. Лучший результат дня хранится в памяти брелока.</p>
+        </div>
+
+        <div class="card">
+          <h3>Уведомления с iPhone</h3>
+          <div><label for="privacy">Что видно на экране</label>
+            <select id="privacy">
+              <option value="1">Скрыто: приложение и время, текст по нажатию</option>
+              <option value="0">Открыто: всё сразу</option>
+              <option value="2">Выключены: текст не приходит</option>
+            </select></div>
+          <p class="muted">Коды, пароли и банки брелок не сохраняет ни в каком режиме.</p>
+          <p class="muted"><b style="color:var(--text)">Подключить iPhone:</b> Настройки → Bluetooth → CyberFob, затем подтверди код верхней кнопкой.</p>
+        </div>
+
+        <div class="card wide">
+          <h3>Профиль и QR-ссылки</h3>
+          <div class="badge">
+            <div>
+              <div class="fields">
+                <div><label for="first">Первая строка</label><input type="text" id="first" maxlength="30" placeholder="Твоё"></div>
+                <div><label for="last">Вторая строка</label><input type="text" id="last" maxlength="30" placeholder="Имя"></div>
+              </div>
+              <div style="margin-top:10px"><label for="org">Подпись внизу</label><input type="text" id="org" maxlength="22" placeholder="CyberFob"></div>
+              <div class="row"><button class="main" id="saveName">Сохранить профиль</button><span class="saved" id="savedName">Сохранено</span></div>
+              <h3 style="margin:22px 0 4px">Ссылки для QR</h3>
+              <p class="muted">До четырёх. Брелок покажет их QR-кодами в приложении QR.</p>
+              <div class="links" id="links">
+                <div class="link head-row"><span></span><span>Название</span><span>Подпись</span><span>Ссылка</span></div>
+              </div>
+              <div class="row"><button class="main" id="saveLinks">Сохранить ссылки</button><span class="saved" id="savedLinks">Сохранено</span></div>
+            </div>
+            <div class="preview" aria-label="Примерно так на брелоке">
+              <div class="mark"></div>
+              <b id="pvFirst">Твоё</b><b id="pvLast">Имя</b><small id="pvOrg">CyberFob</small>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section data-tab="flash" hidden>
+      <div class="head"><div>
+        <h2>Прошить или обновить</h2>
+        <p id="fwinfo" class="muted"></p>
+      </div></div>
+      <div class="cards">
+        <ol class="steps wide">
+          <li><b>Подключи кабель</b><span class="muted">USB-C, который передаёт данные, а не только зарядку.</span></li>
+          <li><b>Нажми «Прошить»</b><span class="muted">и выбери в списке <b>USB JTAG/serial</b>.</span></li>
+          <li><b>Подожди минуту</b><span class="muted">Не отключай кабель, пока полоска не дойдёт до конца.</span></li>
+        </ol>
+        <div class="card wide">
+          <div class="flashbox">
+            <button class="main" id="flash">Прошить</button>
+            <div><div class="bar"><i id="prog"></i></div><p id="flashState" class="muted" style="margin-top:8px">Настройки, шаги, будильник и связка с iPhone при обновлении сохраняются.</p></div>
+          </div>
+          <details class="muted"><summary>Не получается?</summary>
+            <p>Брелок не появляется в списке: попробуй другой кабель или USB-порт. На Linux один раз выполни
+              <code>sudo usermod -aG dialout $USER</code> и перезайди.</p>
+            <p>Прошивка не начинается: зажми нижнюю кнопку брелока, коротко нажми верхнюю и отпусти нижнюю. Брелок войдёт
+              в режим прошивки; снова нажми «Прошить».</p></details>
+        </div>
+      </div>
+    </section>
+
+    <section data-tab="dev" hidden>
+      <div class="head"><div>
+        <h2>Для разработчиков</h2>
+        <p class="muted">Живое состояние, быстрый переход в приложения и лог батареи.</p>
+      </div></div>
+      <div class="cards">
+        <div class="card">
+          <h3>Отладка</h3>
+          <p class="muted">Откроется в новой вкладке; кабель перейдёт к ней.</p>
+          <div class="row"><button id="openDebug">Открыть отладку</button></div>
+        </div>
+        <div class="card">
+          <h3>Лог батареи</h3>
+          <p class="muted">Брелок раз в минуту пишет заряд и напряжение в память (около 17 часов). Заряди до 100%, отключи кабель, дождись разряда, подключи и скачай.</p>
+          <div class="row"><button id="batGet">Скачать CSV</button><button id="batClear">Очистить</button><span class="saved" id="batState"></span></div>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="firmware/firmware.js"></script>
+<script type="module">
+const $ = id => document.getElementById(id);
+const FACES = ['Кибер', 'Матрица', 'Хронограф', 'Минимал', 'Спорт'];
+if (!('serial' in navigator)) $('nobrowser').hidden = false;
+if (!('bluetooth' in navigator)) $('ble').hidden = true;
+const fw = window.CYBERFOB_FIRMWARE;
+$('fwinfo').textContent = fw ? `В панели прошивка ${fw.version} от ${fw.built}.` : 'Файл прошивки не найден (docs/firmware/firmware.js).';
+
+let port = null, reader = null, ble = null, bleq = Promise.resolve(), alive = 0, cfg = null, batRows = null;
+const enc = new TextEncoder();
+async function send(c) {
+  if (port && port.writable) { const w = port.writable.getWriter(); await w.write(enc.encode(c + '\n')); w.releaseLock(); }
+  else if (ble) { bleq = bleq.then(() => ble.writeValueWithoutResponse(enc.encode(c + '\n'))).catch(() => {}); return bleq; }
+}
+function onLine(l) {
+  if (l.startsWith('@S ')) {
+    alive = Date.now();
+    const s = JSON.parse(l.slice(3));
+    $('scr').textContent = s.scr || '—';
+    $('bat').textContent = s.bat >= 0 ? `${s.bat}%${s.ch ? ' · заряжается' : ''}` : '—';
+    $('steps').textContent = s.goal > 0 ? `${s.steps} / ${s.goal}` : s.steps;
+    $('ring').style.setProperty('--p', Math.max(0, Math.min(100, s.bat)) + '%');
+    $('faceName').textContent = FACES[s.face] || FACES[0];
+    if (s.t) $('clock').textContent = new Date(s.t * 1000).toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit'});
+  } else if (l.startsWith('@C ')) { cfg = JSON.parse(l.slice(3)); fill(); }
+  else if (l.startsWith('@B ') && batRows) {
+    if (l === '@B end') {
+      const csv = 'seq,uptime_s,mv,percent,charging,usb,muted,screen_lit_percent\n' + batRows.map(r => {
+        const [seq, up, mv, pct, fl, lit] = r.split(' ').map(Number);
+        return [seq, up, mv, pct, fl & 1, fl >> 1 & 1, fl >> 2 & 1, lit].join(',');
+      }).join('\n') + '\n';
+      const a = Object.assign(document.createElement('a'), {href: URL.createObjectURL(new Blob([csv], {type: 'text/csv'})), download: 'cyberfob-battery.csv'});
+      a.click();
+      $('batState').textContent = `${batRows.length} строк`; $('batState').classList.add('show');
+      batRows = null;
+    } else batRows.push(l.slice(3));
+  }
+}
+async function readLoop() {
+  const dec = new TextDecoder();
+  let acc = '';
+  try {
+    while (port && port.readable) {
+      reader = port.readable.getReader();
+      try {
+        for (;;) {
+          const {value, done} = await reader.read();
+          if (done) break;
+          acc += dec.decode(value, {stream: true});
+          let i;
+          while ((i = acc.indexOf('\n')) >= 0) { onLine(acc.slice(0, i).replace(/\r$/, '')); acc = acc.slice(i + 1); }
+        }
+      } finally {
+        try { reader.releaseLock(); } catch (e) {}
+      }
+      reader = null;
+    }
+  } catch (e) { /* unplugged or cancelled */ }
+  try { if (reader) reader.releaseLock(); } catch (e) {}
+  reader = null;
+}
+async function releaseSerialPort(p) {
+  if (!p) return;
+  try { if (reader) { await reader.cancel(); } } catch (e) {}
+  try { if (reader) { reader.releaseLock(); } } catch (e) {}
+  reader = null;
+  /* if a stream is still locked by a stale reader/writer, force-release it */
+  try {
+    if (p.readable && p.readable.locked) { const r = p.readable.getReader(); try { await r.cancel(); } catch (e) {} try { r.releaseLock(); } catch (e) {} }
+  } catch (e) {}
+  try {
+    if (p.writable && p.writable.locked) { const w = p.writable.getWriter(); try { w.releaseLock(); } catch (e) {} }
+  } catch (e) {}
+  try { if (p.readable || p.writable || p.close) await p.close(); } catch (e) {}
+  for (let i = 0; i < 20 && (p.readable || p.writable); i++) await new Promise(r => setTimeout(r, 25));
+}
+async function openPort(p) {
+  if (port && port !== p) { const old = port; port = null; await releaseSerialPort(old); }
+  await releaseSerialPort(p);
+  port = p;
+  if (!port.readable && !port.writable) await port.open({baudRate: 115200});
+  try { await port.setSignals({dataTerminalReady: false, requestToSend: false}); } catch (e) {}
+  readLoop();
+  state('По кабелю', true);
+  cfg = null;
+  const ask = setInterval(() => { if (cfg || !port) clearInterval(ask); else send('config'); }, 1000);
+}
+async function closePort() {
+  if (!port) {
+    /* still make sure no granted port is left open */
+    return null;
+  }
+  const p = port;
+  port = null;
+  await releaseSerialPort(p);
+  return p;
+}
+async function closeAllSerialPorts() {
+  const current = port;
+  port = null;
+  if (current) await releaseSerialPort(current);
+  if (navigator.serial && navigator.serial.getPorts) {
+    try {
+      const ports = await navigator.serial.getPorts();
+      for (const p of ports) {
+        if (p.readable || p.writable) await releaseSerialPort(p);
+      }
+    } catch (e) {}
+  }
+}
+function state(text, on) { $('state').textContent = text; document.body.classList.toggle('linked', on); }
+$('usb').onclick = async () => {
+  try { await openPort(await navigator.serial.requestPort({filters: [{usbVendorId: 0x303a}]})); }
+  catch (e) { if (e.name !== 'NotFoundError') state('Не вышло: ' + e.message, false); }
+};
+$('ble').onclick = async () => {
+  const SVC = '50495044-4247-4b45-5950-455400000001', RX = '50495044-4247-4b45-5950-455400000002', TX = '50495044-4247-4b45-5950-455400000003';
+  try {
+    const dev = await navigator.bluetooth.requestDevice({filters: [{name: 'CyberFob'}], optionalServices: [SVC]});
+    const svc = await (await dev.gatt.connect()).getPrimaryService(SVC);
+    const tx = await svc.getCharacteristic(TX);
+    ble = await svc.getCharacteristic(RX);
+    let acc = '';
+    tx.addEventListener('characteristicvaluechanged', e => {
+      acc += new TextDecoder().decode(e.target.value);
+      let i;
+      while ((i = acc.indexOf('\n')) >= 0) { onLine(acc.slice(0, i)); acc = acc.slice(i + 1); }
+    });
+    await tx.startNotifications();
+    dev.addEventListener('gattserverdisconnected', () => { ble = null; state('Bluetooth отключился', false); });
+    state('По Bluetooth', true);
+    send('config');
+  } catch (e) { if (e.name !== 'NotFoundError') state('Bluetooth: ' + e.message, false); }
+};
+setInterval(() => { if ((port || ble) && Date.now() - alive > 4000 && alive) state('Брелок не отвечает, переподключи', false); }, 1000);
+
+/* ---------- settings ---------- */
+for (let i = 0; i < 4; i++) $('links').insertAdjacentHTML('beforeend',
+  `<div class="link"><span class="n">${i + 1}</span><input type="text" placeholder="Telegram" maxlength="18" id="ls${i}" aria-label="Название ${i + 1}">` +
+  `<input type="text" placeholder="@ник" maxlength="46" id="lh${i}" aria-label="Подпись ${i + 1}">` +
+  `<input type="url" placeholder="https://t.me/ник" maxlength="198" id="lu${i}" aria-label="Ссылка ${i + 1}"></div>`);
+const clean = s => s.replace(/[|\n\r]/g, ' ').trim();
+const preview = () => {
+  for (const id of ['first', 'last', 'org']) $('pv' + id[0].toUpperCase() + id.slice(1)).textContent = $(id).value || $(id).placeholder;
+};
+['first', 'last', 'org'].forEach(id => $(id).oninput = preview);
+$('bright').oninput = e => $('brightOut').textContent = e.target.value + '%';
+$('vol').oninput = e => $('volOut').textContent = e.target.value + '%';
+function fill() {
+  $('first').value = cfg.first; $('last').value = cfg.last; $('org').value = cfg.org; preview();
+  cfg.links.forEach((l, i) => { $('ls' + i).value = l[0]; $('lh' + i).value = l[1]; $('lu' + i).value = l[2]; });
+  $('face').value = cfg.face; $('theme').value = cfg.theme;
+  $('power').value = [15, 30, 60, 120, 300, 0].includes(cfg.timeout) ? cfg.timeout : 30;
+  $('bright').value = cfg.bright; $('brightOut').textContent = cfg.bright + '%';
+  $('mute').checked = !!cfg.muted;
+  $('vol').value = Math.round(cfg.vol * 100); $('volOut').textContent = Math.round(cfg.vol * 100) + '%';
+  $('goal').value = cfg.goal;
+  $('alarm').value = `${String(cfg.alarm[0]).padStart(2, '0')}:${String(cfg.alarm[1]).padStart(2, '0')}`;
+  $('alarmOn').checked = !!cfg.alarm[2];
+  $('privacy').value = cfg.privacy;
+  $('ver').textContent = cfg.ver || '—';
+  $('faceName').textContent = FACES[cfg.face] || FACES[0];
+  $('needlink').textContent = 'Изменения сохраняются в самом брелоке сразу.';
+  $('ring').style.setProperty('--p', '0%');
+}
+const flashSaved = id => { $(id).classList.add('show'); setTimeout(() => $(id).classList.remove('show'), 1500); };
+$('saveName').onclick = () => { send(`name ${clean($('first').value)}|${clean($('last').value)}|${clean($('org').value)}`); flashSaved('savedName'); };
+$('saveLinks').onclick = async () => {
+  for (let i = 0; i < 4; i++) await send(`link ${i} ${clean($('ls' + i).value)}|${clean($('lh' + i).value)}|${clean($('lu' + i).value)}`);
+  flashSaved('savedLinks');
+};
+$('face').onchange = e => { send('face ' + e.target.value); $('faceName').textContent = FACES[e.target.value]; };
+$('theme').onchange = e => send('theme ' + e.target.value);
+$('power').onchange = e => send('power ' + e.target.value);
+$('bright').onchange = e => send('bright ' + e.target.value);
+$('mute').onchange = e => send('mute ' + (e.target.checked ? 1 : 0));
+$('vol').onchange = e => send('vol ' + e.target.value);
+$('goal').onchange = e => send('goal ' + e.target.value);
+$('alarm').onchange = e => { const [h, m] = e.target.value.split(':'); send(`alarm ${+h} ${+m} ${$('alarmOn').checked ? 1 : 0}`); };
+$('alarmOn').onchange = e => { const [h, m] = $('alarm').value.split(':'); send(`alarm ${+h} ${+m} ${e.target.checked ? 1 : 0}`); };
+$('privacy').onchange = e => send('privacy ' + e.target.value);
+
+/* ---------- tabs ---------- */
+$('tabs').onclick = e => {
+  const t = e.target.dataset.tab;
+  if (!t) return;
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
+  document.querySelectorAll('section[data-tab]').forEach(s => s.hidden = s.dataset.tab !== t);
+};
+$('openDebug').onclick = async () => { await closePort(); state('Отладка открыта в новой вкладке', false); window.open('debug.html', '_blank'); };
+$('batGet').onclick = () => { batRows = []; send('bat'); };
+$('batClear').onclick = () => { if (confirm('Стереть лог батареи на брелоке?')) send('bat clear'); };
+
+/* ---------- flashing (esptool-js) ---------- */
+$('flash').onclick = async () => {
+  if (!fw) return;
+  const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+  $('flash').disabled = true;
+  let transport;
+  try {
+    $('flashState').textContent = 'Готовлюсь...';
+    const {ESPLoader, Transport} = await import('https://unpkg.com/esptool-js@0.6.1/bundle.js');
+    /* ask the board to show "Обновление" first: the screen keeps that frame while the chip is in the flasher.
+       A factory image or an empty chip never answers: then just go on after a few seconds. */
+    let p = port;
+    if (!p) {
+      /* close any stale granted port first so requestPort/open never hits "already open" */
+      if (navigator.serial && navigator.serial.getPorts) {
+        try {
+          for (const gp of await navigator.serial.getPorts()) {
+            if (gp.readable || gp.writable) await releaseSerialPort(gp);
+          }
+        } catch (e) {}
+      }
+      p = await navigator.serial.requestPort({filters: [{usbVendorId: 0x303a}]});
+      if (p.readable || p.writable) await releaseSerialPort(p);
+      await openPort(p);
+    }
+    $('flashState').textContent = 'Связываюсь с брелоком...';
+    for (let t = 0; !cfg && t < 60; t++) await new Promise(r => setTimeout(r, 100));
+    if (cfg) { try { await send('update'); } catch (e) {} await new Promise(r => setTimeout(r, 600)); }
+    /* Tear down panel serial completely before esptool-js opens the port. */
+    const flashPort = p;
+    port = null;
+    await releaseSerialPort(flashPort);
+    if (navigator.serial && navigator.serial.getPorts) {
+      try {
+        for (const gp of await navigator.serial.getPorts()) {
+          if (gp.readable || gp.writable) await releaseSerialPort(gp);
+        }
+      } catch (e) {}
+    }
+    if (flashPort.readable || flashPort.writable) await releaseSerialPort(flashPort);
+
+    transport = new Transport(flashPort, true);
+    const loader = new ESPLoader({transport, baudrate: 921600, terminal: {clean() {}, writeLine() {}, write() {}}});
+    $('flashState').textContent = 'Связываюсь с брелоком...';
+    await loader.main();
+    const total = fw.parts.reduce((n, x) => n + x.data.length * 0.75, 0);
+    let done = 0, last = 0;
+    await loader.writeFlash({
+      fileArray: fw.parts.map(x => ({data: b64(x.data), address: x.address})),
+      flashMode: 'keep', flashFreq: 'keep', flashSize: 'keep', eraseAll: false, compress: true,
+      reportProgress: (i, written, size) => {
+        if (written < last) done += last;
+        last = written;
+        $('prog').style.width = Math.min(100, (done + written) / total * 100) + '%';
+        $('flashState').textContent = 'Прошиваю... не отключай кабель';
+      },
+    });
+    /* esptool-js 0.6.1 'hard_reset' only lets RTS go, it never pulls it: the chip stayed in the flasher with the last
+       frame on screen. Pull EN low with RTS (DTR low keeps GPIO0 high: a normal boot), then let go. */
+    await transport.setDTR(false);
+    await transport.setRTS(true);
+    await new Promise(r => setTimeout(r, 150));
+    await transport.setRTS(false);
+    await transport.disconnect();
+    transport = null;
+    $('prog').style.width = '100%';
+    $('flashState').textContent = 'Готово! Брелок перезагружается. Через несколько секунд нажми «Подключить по кабелю», чтобы настроить его.';
+    state('Не подключён', false);
+  } catch (e) {
+    try { if (transport) await transport.disconnect(); } catch (e2) {}
+    try { await closeAllSerialPorts(); } catch (e2) {}
+    $('flashState').textContent = 'Не получилось: ' + (e.message || e) + '. Загляни в «Не получается?» ниже.';
+  }
+  $('flash').disabled = false;
+};
+</script>
+</body>
+</html>
