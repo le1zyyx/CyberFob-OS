@@ -25,7 +25,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/time.h>
 #include <time.h>
+
+void settings_set_time(int64_t ts);
+void settings_set_weather(int temp,int code,int hum,int wind,const int*nt,const int*nc,int n);
 
 static QueueHandle_t ble_lines; /* commands from the BLE link, run here rather than in the BLE host task */
 
@@ -135,6 +139,18 @@ static void command(char *line)
     if (!strcmp(c, "config")) { config(); return; }
     if (!strcmp(c, "pm")) { esp_pm_dump_locks(stdout); return; } /* who keeps the chip awake */
     if (!strcmp(c, "bat")) { if (n > 1 && !strcmp(arg[1], "clear")) batlog_clear(); batlog_dump(put); return; }
+    if (!strcmp(c, "time") && n > 1) {
+        int64_t ts = atoll(arg[1]);
+        settings_set_time(ts);
+        config(); return;
+    }
+    if (!strcmp(c, "weather") && n > 4) {
+        int temp = a1, code = a2, hum = n > 3 ? atoi(arg[3]) : 0, wind = n > 4 ? atoi(arg[4]) : 0;
+        int nt[4] = {0}, nc[4] = {0}; int hn = 0;
+        for (int i = 5; i + 1 < n && hn < 4; i += 2) { nt[hn] = atoi(arg[i]); nc[hn] = atoi(arg[i+1]); hn++; }
+        ui_lock(); settings_set_weather(temp, code, hum, wind, nt, nc, hn); ui_unlock();
+        config(); return;
+    }
     ui_lock();
     if (!strcmp(c, "open") && n > 1) shell_open(arg[1]);
     else if (!strcmp(c, "home")) shell_home();
@@ -147,7 +163,7 @@ static void command(char *line)
     else if (!strcmp(c, "privacy") && n > 1) phone_set_privacy(a1);
     else if (!strcmp(c, "vol") && n > 1) shell_set_volume(a1 < 0 ? 0 : a1 > 100 ? 1.0f : a1 / 100.0f);
     else if (!strcmp(c, "mute") && n > 1) shell_set_mute(a1 != 0);
-    else if (!strcmp(c, "goal") && n > 1) step_set_goal(a1);
+    else if (!strcmp(c, "goal") && n > 1) step_set_goal(10000);
     else if (!strcmp(c, "alarm") && n > 3) tool_alarm_set(a1, a2, atoi(arg[3]) != 0);
     ui_unlock();
     if (strcmp(c, "config") && strcmp(c, "pm") && strcmp(c, "bat")) settings_save();

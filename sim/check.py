@@ -101,8 +101,8 @@ for t in range(8):
 check("the eight themes differ", len(set(theme_imgs.values())) == 8, theme_imgs)
 
 # ---------- every app opens, draws and stays inside the glass ----------
-APPS = ["settings", "calc", "torch", "timer", "pass", "steps", "noise",
-        "wheel", "remote", "camera", "music", "find", "badge", "qr", "games",
+APPS = ["settings", "calc", "torch", "timer", "pass", "noise",
+        "display", "weather", "remote", "camera", "music", "find", "qr", "games",
         "notify", "bt",
         "g2048", "mines", "block", "snake", "simon", "flappy", "pong", "xo", "c4", "duel", "decide", "eight"]
 for a in APPS:
@@ -178,8 +178,6 @@ _, st, _, _ = run("0:W", 5.0, "walk")
 check("walking counts steps", 5 <= int(st["steps"]) <= 14, st)
 _, st, _, _ = run("0:W 2.5:R", 5.0, "walk_reset")
 check("the pedometer resets", int(st["steps"]) <= 4, st)
-_, st, _, _ = run("0:osteps", 1.4, "steps_app")
-check("the steps app opens", st["screen"] == "steps", st)
 
 # ---------- quiet chimes ----------
 _, st, _, w = run("0:oxo 0.6:d233,233 0.75:u", 1.6, "snd_tap", rec=True)
@@ -193,24 +191,55 @@ _, st, _, wq = run("0:K20 0.2:oxo 0.8:d233,233 0.95:u", 1.8, "snd_20", rec=True)
 check("the volume knob works", peak(wl) > peak(wq) * 1.5, (peak(wl), peak(wq)))
 
 # ---------- calculator ----------
-img, st, state, _ = run("0:ocalc 0.4:d198,286 0.45:u 0.6:d338,336 0.65:u 0.8:d198,286 0.85:u 1.0:d338,386 1.05:u", 1.6, "calc")
+# 5 + 5 = 10 (Apple layout)
+img, st, state, _ = run("0:ocalc 0.4:d197,301 0.45:u 0.6:d341,359 0.65:u 0.8:d197,301 0.85:u 1.0:d341,417 1.05:u", 1.6, "calc")
 check("calc opens", st["screen"] == "calc", st["screen"])
 check("calc draws", len(ink(img)) > 180, len(ink(img)))
 check("calc inside glass", spill(img) <= 6, spill(img))
 check("calc computes", "calc 10" in state, state)
+# C clears
+_, st, state, _ = run("0:ocalc 0.4:d197,301 0.45:u 0.6:d341,359 0.65:u 0.8:d125,185 0.85:u", 1.4, "calc_clear")
+check("calc C clears", "calc 0" in state, state)
 
-# ---------- step counter ----------
-img, st, state, _ = run("0:osteps 0.2:T1 J1200", 1.8, "steps")
-check("steps opens", st["screen"] == "steps", st["screen"])
-check("steps draws", len(ink(img)) > 180, len(ink(img)))
-check("steps inside glass", spill(img) <= 6, spill(img))
-check("steps state", "steps " in state, state)
+# ---------- time tabs switch ----------
+_, st, _, _ = run("0:otimer 0.4:d233,82 0.45:u", 1.0, "time_sw")
+check("time stopwatch tab opens", st["screen"] == "timer", st["screen"])
+_, st, _, _ = run("0:otimer 0.4:d333,82 0.45:u", 1.0, "time_alarm")
+check("time alarm tab opens", st["screen"] == "timer", st["screen"])
+
+# ---------- tic-tac-toe: 6 moves no freeze ----------
+# vs chip (default): player taps 3 cells; chip replies after each; then 7th tap still works
+_, st, state, _ = run("0:oxo 0.4:d137,233 0.45:u 1.2:d329,233 1.25:u 2.0:d137,329 2.05:u 2.8:d329,329 2.85:u", 3.4, "xo6")
+check("xo survives 6+ moves", st["screen"] == "xo" and "xo " in state, (st["screen"], state))
+
+# ---------- display and sound ----------
+img, st, state, _ = run("0:odisplay", 1.4, "display")
+check("display opens", st["screen"] == "display", st["screen"])
+check("display draws", len(ink(img)) > 180, len(ink(img)))
+check("display inside glass", spill(img) <= 6, spill(img))
+# drag brightness area
+_, st, _, _ = run("0:odisplay 0.4:d150,220 0.5:m150,170 0.6:u", 1.2, "display_drag")
+check("display drag keeps screen", st["screen"] == "display", st["screen"])
 
 # ---------- settings opens and changes values ----------
 img, st, state, _ = run("0:osettings", 1.4, "settings")
 check("settings opens", st["screen"] == "settings", st["screen"])
 check("settings draws", len(ink(img)) > 180, len(ink(img)))
 check("settings inside glass", spill(img) <= 6, spill(img))
+
+# ---------- weather ----------
+img, st, state, _ = run("0:oweather", 1.4, "weather")
+check("weather opens", st["screen"] == "weather", st["screen"])
+check("weather draws", len(ink(img)) > 120, len(ink(img)))
+
+# ---------- time app (tabs) ----------
+img, st, state, _ = run("0:otimer", 1.4, "time")
+check("time opens", st["screen"] == "timer", st["screen"])
+check("time draws", len(ink(img)) > 150, len(ink(img)))
+
+# ---------- game swipe-exit protection ----------
+img, st, _, _ = run("0:oflappy 0.5:d233,320 0.6:m233,180 0.7:u", 1.2, "game_swipe")
+check("game stays open on swipe", st["screen"] == "flappy", st["screen"])
 
 # ---------- no leftovers: all apps twice in a row ----------
 seq = " ".join(f"{0.7 * i:.1f}:o{a}" for i, a in enumerate(APPS)) + " " + " ".join(

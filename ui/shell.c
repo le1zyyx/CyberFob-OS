@@ -37,7 +37,7 @@ static char state_text[160];
 static struct {
     lv_obj_t *watch_scr, *menu_scr, *app_scr, *name;
     lv_obj_t *icons[APP_MAX], *rows[APP_MAX], *marker;
-    lv_obj_t *bat, *bat_fill; /* the battery at the top of the menu */
+    lv_obj_t *bat, *bat_fill, *bat_txt; /* the battery at the top of the menu */
     bool updating;            /* shell_updating(): the screen stays lit until the reset */
     lv_obj_t *lens, *lens_rows[APP_MAX], *lens_cursor, *chrome, *head, *scroll; /* the list's plate; the terminal's header and scroll cells */
     th_cell_t scroll_cells[APP_MAX];
@@ -86,10 +86,12 @@ static void bat_show(void)
 {
     if (!sh.bat) return;
     lv_obj_set_flag(sh.bat, LV_OBJ_FLAG_HIDDEN, bat.pct < 0);
+    if (sh.bat_txt) lv_obj_set_flag(sh.bat_txt, LV_OBJ_FLAG_HIDDEN, bat.pct < 0);
     if (bat.pct < 0) return;
     uint32_t c = bat.pct < 20 ? 0xFF453A : bat.pct < 50 ? 0xFF9F0A : 0x34C759;
     lv_obj_set_width(sh.bat_fill, 2 + 26 * bat.pct / 100);
     lv_obj_set_style_bg_color(sh.bat_fill, lv_color_hex(c), 0);
+    if (sh.bat_txt) lv_label_set_text_fmt(sh.bat_txt, "%d%%", bat.pct);
 }
 void shell_battery(int percent, bool charging)
 {
@@ -597,7 +599,10 @@ static void app_touch(lv_event_t *e)
 static void app_gesture(lv_event_t *e)
 {
     power_touch();
-    if (sh.open >= 0 && apps[sh.open].vertical) return;
+    if (sh.open < 0) return;
+    if (apps[sh.open].vertical) return;
+    /* games use swipes/taps for controls: never exit by swipe */
+    if (apps[sh.open].group && !strcmp(apps[sh.open].group, "games")) return;
     if (lv_indev_get_gesture_dir(lv_indev_active()) == LV_DIR_BOTTOM) back_to_menu();
 }
 
@@ -609,6 +614,8 @@ static void close_app(void)
     sh.open = -1;
     state_text[0] = 0;
 }
+
+static void game_exit_cb(lv_event_t *e) { (void)e; shell_menu(); }
 
 static void open_app(int i)
 {
@@ -637,6 +644,14 @@ static void open_app(int i)
     lv_obj_add_event_cb(sh.app_scr, app_touch, LV_EVENT_SCROLL_BEGIN, NULL);
     lv_obj_add_event_cb(sh.app_scr, app_touch, LV_EVENT_SCROLL, NULL);
     apps[i].open(sh.app_scr);
+    if (apps[i].group && !strcmp(apps[i].group, "games")) {
+        lv_obj_t *x = th_button(sh.app_scr, LV_SYMBOL_CLOSE, false, game_exit_cb);
+        lv_obj_set_size(x, 44, 34);
+        lv_obj_align(x, LV_ALIGN_TOP_MID, 0, 28);
+        lv_obj_set_style_bg_color(x, lv_color_hex(0x141414), 0);
+        lv_obj_set_style_bg_opa(x, LV_OPA_80, 0);
+        lv_obj_move_foreground(x);
+    }
     if (TH_TERMINAL) { /* the hints say how back works */
         go(sh.app_scr, LV_SCREEN_LOAD_ANIM_NONE, 0, false);
         if (old) lv_obj_delete_async(old);
@@ -860,7 +875,7 @@ void shell_create(void)
     lv_obj_remove_style_all(sh.bat);
     lv_obj_set_size(sh.bat, 38, 16);
     lv_obj_remove_flag(sh.bat, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_align(sh.bat, LV_ALIGN_TOP_MID, 0, 14);
+    lv_obj_align(sh.bat, LV_ALIGN_TOP_MID, -18, 14);
     lv_obj_t *body = lv_obj_create(sh.bat);
     lv_obj_remove_style_all(body);
     lv_obj_set_size(body, 34, 16);
@@ -874,6 +889,8 @@ void shell_create(void)
     lv_obj_set_style_radius(sh.bat_fill, 2, 0);
     lv_obj_set_style_bg_opa(sh.bat_fill, LV_OPA_COVER, 0);
     th_box(sh.bat, 35, 5, 3, 6, 1, 0x8E8E93);
+    sh.bat_txt = th_text(sh.menu_scr, th->tiny ? th->tiny : th->small, th->dim, "");
+    lv_obj_align(sh.bat_txt, LV_ALIGN_TOP_MID, 28, 12);
     bat_show();
     lv_obj_add_flag(sh.menu_scr, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(sh.menu_scr, menu_input, LV_EVENT_PRESSED, NULL);
@@ -900,7 +917,7 @@ void shell_set_platform(int mac) { platform = mac != 0; }
 int shell_steps(void) { return step_count(); }
 int shell_steps_goal(void) { return step_goal(); }
 int shell_face(void) { return watch_face(); }
-void shell_set_face(int i) { watch_set_face(i, false); }
+void shell_set_face(int i) { watch_set_face(i, true); }
 void shell_set_timeout(int seconds) { power_set_timeout(seconds); }
 int shell_timeout(void) { return power_timeout(); }
 void shell_set_mute(bool muted) { sound_mute(muted); }

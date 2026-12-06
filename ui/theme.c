@@ -107,10 +107,10 @@ lv_obj_t *th_button(lv_obj_t *parent, const char *text, bool primary, lv_event_c
     lv_obj_set_style_pad_hor(b, 20, 0);
     lv_obj_set_style_pad_ver(b, 12, 0);
     lv_obj_set_style_min_height(b, 52, 0);
-    uint32_t fill = th == &themes[TH_APPLE] ? (primary ? th->good : th->panel) : primary ? th->accent : th->bg;
+    uint32_t fill = th == &themes[TH_APPLE] ? (primary ? th->good : th->panel) : primary ? th->accent : 0x141414;
     lv_obj_set_style_bg_color(b, lv_color_hex(fill), 0);
-    lv_obj_set_style_bg_opa(b, primary || th == &themes[TH_APPLE] ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-    if (!primary && th != &themes[TH_APPLE]) {
+    lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    if (!primary) {
         lv_obj_set_style_border_width(b, 2, 0);
         lv_obj_set_style_border_color(b, lv_color_hex(th->faint), 0);
     }

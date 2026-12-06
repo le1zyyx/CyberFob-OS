@@ -87,10 +87,13 @@ void power_tick(void)
     }
     uint32_t off = (uint32_t)p.after * 1000u;
     uint32_t dim = off > 5000u ? off - 5000u : off / 2u;
+    uint32_t dim10 = 10000u;
     if (p.idle >= off) {
         p.asleep = true;
         p.level = 0;
     } else if (p.idle >= dim) {
+        p.level = 10;
+    } else if (p.idle >= dim10 && dim10 < dim) {
         p.level = 25;
     } else {
         p.level = 100;

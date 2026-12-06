@@ -19,6 +19,7 @@
 #include "nvs_flash.h"
 #include <string.h>
 #include <time.h>
+#include <sys/time.h>
 #include "board.h"
 #include "shell.h"
 #include "theme.h"
@@ -34,10 +35,25 @@ static const char *TAG = "cyberfob";
 #define NVS_NS "cyberfob"
 
 #define BOOT_GPIO GPIO_NUM_0
-int tz_min = 180; /* UTC+3 until the iPhone tells the real zone (ble.c, Current Time Service) */
-#define SAVE_EVERY_S 300
+int tz_min = 120; /* Kyiv winter default (EET), updated from real time/TZ */
+#define SAVE_EVERY_S 60
 
-/* Until the RTC has a real date (or the iPhone sets it) the clock counts from local midnight of 2025-01-01. */
+static void kyiv_tz_apply(void)
+{
+    setenv("TZ", "EET-2EEST,M3.5.0/3,M10.5.0/4", 1);
+    tzset();
+}
+
+static void kyiv_tz_sync(void)
+{
+    time_t t = time(NULL);
+    if (t < 1735689600) return;
+    struct tm loc;
+    localtime_r(&t, &loc);
+    tz_min = (loc.tm_isdst > 0) ? 180 : 120; /* Europe/Kyiv: EET +2 / EEST +3 */
+}
+
+/* Until the RTC has a real date (or the iPhone/panel sets it) the clock counts from local midnight of 2025-01-01. */
 static int64_t clock_base;
 static int64_t fob_clock(void)
 {
@@ -98,9 +114,11 @@ void settings_save(void)
     tool_alarm_get(&ah, &am, &aon);
     nvs_set_i8(h, "alh", (int8_t)ah), nvs_set_i8(h, "alm", (int8_t)am), nvs_set_u8(h, "alon", aon);
     nvs_set_i32(h, "steps", step_count());
-    nvs_set_i16(h, "goal", (int16_t)step_goal());
+    nvs_set_i16(h, "goal", (int16_t)10000);
     nvs_set_i16(h, "best", (int16_t)step_best());
     nvs_set_i32(h, "day", step_day_key());
+    int64_t t = time(NULL);
+    if (t > 1735689600) nvs_set_i64(h, "epoch", t);
     nvs_commit(h);
     nvs_close(h);
 }
@@ -113,14 +131,73 @@ static void profile_save(void)
     nvs_close(h);
 }
 
+typedef struct { int16_t temp, code, hum, wind, ht[4], hc[4], hn; } weather_nvs_t;
+
+static void weather_save(int temp,int code,int hum,int wind,const int*nt,const int*nc,int n)
+{
+    weather_nvs_t w = {0};
+    w.temp=temp; w.code=code; w.hum=hum; w.wind=wind; w.hn = n>4?4:n;
+    for(int i=0;i<w.hn;i++){ w.ht[i]=nt?nt[i]:0; w.hc[i]=nc?nc[i]:0; }
+    nvs_handle_t h; if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
+    nvs_set_blob(h, "weather", &w, sizeof w); nvs_commit(h); nvs_close(h);
+}
+
+static void weather_load(void)
+{
+    weather_nvs_t w; size_t n=sizeof w; nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return;
+    if (nvs_get_blob(h, "weather", &w, &n) == ESP_OK && n == sizeof w) {
+        int ht[4], hc[4]; int hn=w.hn<0?0:w.hn>4?4:w.hn;
+        for(int i=0;i<hn;i++){ ht[i]=w.ht[i]; hc[i]=w.hc[i]; }
+        tool_weather_set(w.temp,w.code,w.hum,w.wind,ht,hc,hn);
+    }
+    nvs_close(h);
+}
+
+static time_t build_epoch_kyiv(void)
+{
+    static const char *mon = "JanFebMarAprMayJunJulAugSepOctNovDec";
+    char mmm[4] = {0}; int day=1, year=2026, hh=0, mm=0, ss=0;
+    sscanf(__DATE__, "%3s %d %d", mmm, &day, &year);
+    sscanf(__TIME__, "%d:%d:%d", &hh, &mm, &ss);
+    int mi = 0; for (int i=0;i<12;i++) if (!strncmp(mmm, mon+i*3, 3)) { mi=i; break; }
+    struct tm tm = {0};
+    tm.tm_year = year - 1900; tm.tm_mon = mi; tm.tm_mday = day;
+    tm.tm_hour = hh; tm.tm_min = mm; tm.tm_sec = ss; tm.tm_isdst = -1;
+    time_t t = mktime(&tm); /* interpreted as Kyiv local because TZ is set */
+    return t;
+}
+
+void settings_set_weather(int temp,int code,int hum,int wind,const int*nt,const int*nc,int n)
+{
+    tool_weather_set(temp,code,hum,wind,nt,nc,n);
+    weather_save(temp,code,hum,wind,nt,nc,n);
+}
+
+void settings_set_time(int64_t ts)
+{
+    if (ts < 1735689600) return;
+    struct timeval tv = {.tv_sec = (time_t)ts};
+    settimeofday(&tv, NULL);
+    kyiv_tz_sync();
+    nvs_handle_t h;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
+        nvs_set_i64(h, "epoch", ts);
+        nvs_commit(h);
+        nvs_close(h);
+    }
+}
+
 static void settings_load(void)
 {
+    kyiv_tz_apply();
     nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
-        int8_t face, privacy = phone_privacy(), alh = 7, alm = 30;
-        int16_t timeout = shell_timeout(), goal = step_goal(), best = 0;
+        int8_t face, privacy = phone_privacy(), alh = 7, alm = 0;
+        int16_t timeout = shell_timeout(), goal = 10000, best = 0;
         uint8_t b, mute = 0, vol = 50, aon = 0;
         int32_t steps = 0, day = 0;
+        int64_t epoch = 0;
         size_t n = sizeof profile;
         if (nvs_get_u8(h, "bright", &b) == ESP_OK) bright = b < 10 ? 10 : b > 100 ? 100 : b;
         if (nvs_get_i8(h, "privacy", &privacy) == ESP_OK) phone_set_privacy(privacy);
@@ -128,16 +205,31 @@ static void settings_load(void)
         if (nvs_get_i16(h, "timeout", &timeout) == ESP_OK) shell_set_timeout(timeout);
         if (nvs_get_u8(h, "mute", &mute) == ESP_OK) shell_set_mute(mute != 0);
         if (nvs_get_u8(h, "vol", &vol) == ESP_OK && vol <= 100) shell_set_volume(vol / 100.0f);
-        if (nvs_get_i32(h, "steps", &steps) == ESP_OK) step_init(steps, goal);
+        if (nvs_get_i32(h, "steps", &steps) == ESP_OK) step_init(steps, 10000);
         if (nvs_get_i16(h, "goal", &goal) == ESP_OK) step_set_goal(goal);
+        step_set_goal(10000);
         if (nvs_get_i16(h, "best", &best) == ESP_OK) step_set_best(best);
         if (nvs_get_i32(h, "day", &day) == ESP_OK) step_set_day_key((int)day);
         if (nvs_get_i8(h, "alh", &alh) == ESP_OK && nvs_get_i8(h, "alm", &alm) == ESP_OK) {
             if (nvs_get_u8(h, "alon", &aon) == ESP_OK) tool_alarm_set(alh, alm, aon != 0);
         }
-        if (nvs_get_blob(h, "profile", &profile, &n) != ESP_OK || n != sizeof profile) n = 0; /* a size of its own: the defaults stay */
+        if (nvs_get_i64(h, "epoch", &epoch) == ESP_OK && epoch > 1735689600) {
+            struct timeval tv = {.tv_sec = (time_t)epoch};
+            settimeofday(&tv, NULL);
+        }
+        if (nvs_get_blob(h, "profile", &profile, &n) != ESP_OK || n != sizeof profile) n = 0;
         nvs_close(h);
     }
+    kyiv_tz_apply();
+    time_t nowt = time(NULL);
+    struct tm chk = {0};
+    localtime_r(&nowt, &chk);
+    if (chk.tm_year + 1900 < 2026) {
+        time_t be = build_epoch_kyiv();
+        struct timeval tv = {.tv_sec = be};
+        settimeofday(&tv, NULL);
+    }
+    kyiv_tz_sync();
     profile_on_change(profile_save);
 }
 
@@ -369,7 +461,7 @@ static void sensors_task(void *arg)
     int boot_prev = 1, last_day = -1;
     float mic_peak = 0;
     for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(20));
+        vTaskDelay(pdMS_TO_TICKS(panel_want > 0 ? 20 : 50));
         int64_t now = esp_timer_get_time();
         float dt = (now - last) / 1e6f, a[3], g[3];
         last = now;
@@ -784,6 +876,7 @@ void app_main(void)
     lv_display_add_event_cb(disp, refr_cb, LV_EVENT_RENDER_START, NULL);
     shell_create();
     settings_load(); /* the saved face, timeout, volume, alarm and steps go in after the UI exists */
+    weather_load();
     tool_settings_brightness(bright);
     tools_on_brightness(settings_bright);
     tools_on_alarm_save(settings_save);

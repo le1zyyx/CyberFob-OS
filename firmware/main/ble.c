@@ -268,9 +268,9 @@ static int on_read(uint16_t conn, const struct ble_gatt_error *err, struct ble_g
     if (!err->status && arg == &b.ct && n >= 7) {
         struct tm t = {.tm_year = (v[0] | v[1] << 8) - 1900, .tm_mon = v[2] - 1, .tm_mday = v[3], .tm_hour = v[4], .tm_min = v[5], .tm_sec = v[6]};
         int zone = cts_tz > -10000 ? cts_tz : tz_min;
-        struct timeval tv = {.tv_sec = mktime(&t) - zone * 60}; /* the phone tells local time; the system keeps UTC */
-        settimeofday(&tv, NULL);
-        tz_min = zone;
+        time_t ts = mktime(&t) - zone * 60; /* the phone tells local time; the system keeps UTC */
+        extern void settings_set_time(int64_t ts);
+        settings_set_time((int64_t)ts);
         ESP_LOGI(TAG, "time from the iPhone: %04d-%02d-%02d %02d:%02d, UTC%+d min", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, zone);
     }
     if (err->status != BLE_HS_EDONE) step();
@@ -580,7 +580,7 @@ static void host_take(uint16_t conn)
     ESP_LOGI(TAG, "a computer connected: the remote is on");
     host_remember(conn); /* next time it is known at once, before it reads the report map */
     /* 7.5..15 ms between packets: a pointer that keeps up with the hand */
-    struct ble_gap_upd_params p = {.itvl_min = 6, .itvl_max = 12, .latency = 0, .supervision_timeout = 400};
+    struct ble_gap_upd_params p = {.itvl_min = 24, .itvl_max = 40, .latency = 4, .supervision_timeout = 400};
     ble_gap_update_params(conn, &p);
     ui(ui_host_on, NULL);
     advertise(); /* the debug page may still come */

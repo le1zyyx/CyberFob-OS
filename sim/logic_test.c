@@ -15,13 +15,13 @@ static bool has(const char *s, const char *set)
 int main(void)
 {
     step_init(0, 8000);
-    assert(step_count() == 0 && step_goal() == 8000 && step_best() == 0);
+    assert(step_count() == 0 && step_goal() == 10000 && step_best() == 0);
     step_add(1234);
     assert(step_count() == 1234 && step_best() == 1234);
-    step_set_goal(50); /* below the floor */
-    assert(step_goal() == 1000);
+    step_set_goal(50); /* fixed goal */
+    assert(step_goal() == 10000);
     step_set_goal(99999);
-    assert(step_goal() == 50000);
+    assert(step_goal() == 10000);
     step_new_day();
     assert(step_count() == 0 && step_best() == 1234);
     step_reset();

@@ -373,7 +373,7 @@ void tool_wheel_close(void)
 
 /* ================= password generator ================= */
 static struct {
-    lv_obj_t *out, *lenlab, *modelab;
+    lv_obj_t *out, *lenlab, *modelab, *m1, *m2;
     lv_timer_t *tm;
     char pw[32];
     int len, pin, sym, num;
@@ -381,11 +381,22 @@ static struct {
 
 static void pw_gen(void)
 {
-    if (pw.pin) rng_pin(pw.pw, pw.len > 8 ? 8 : pw.len < 4 ? 4 : pw.len);
-    else rng_password(pw.pw, pw.len, pw.sym, pw.num);
-    lv_label_set_text(pw.out, pw.pw);
-    lv_label_set_text_fmt(pw.lenlab, "%d", pw.len);
-    lv_label_set_text(pw.modelab, th_label(pw.pin ? "PIN" : "ПАРОЛЬ"));
+    if (pw.pin) {
+        /* digits only */
+        if (pw.len < 4) pw.len = 4;
+        if (pw.len > 20) pw.len = 20;
+        for (int i = 0; i < pw.len; i++) pw.pw[i] = (char)('0' + (rng_u32() % 10));
+        pw.pw[pw.len] = 0;
+    } else {
+        if (pw.len < 4) pw.len = 4;
+        if (pw.len > 20) pw.len = 20;
+        rng_password(pw.pw, pw.len, false, true);
+    }
+    if (pw.out) lv_label_set_text(pw.out, pw.pw);
+    if (pw.lenlab) lv_label_set_text_fmt(pw.lenlab, "%d", pw.len);
+    if (pw.modelab) lv_label_set_text(pw.modelab, th_label(pw.pin ? "ЦИФРЫ" : "ЦИФРЫ + БУКВЫ"));
+    if (pw.m1) lv_obj_set_style_border_color(pw.m1, lv_color_hex(pw.pin ? th->accent : 0x2A2A2A), 0);
+    if (pw.m2) lv_obj_set_style_border_color(pw.m2, lv_color_hex(!pw.pin ? th->accent : 0x2A2A2A), 0);
     sound_play(SFX_OK);
 }
 
@@ -393,22 +404,16 @@ static void pw_more(lv_event_t *e)
 {
     int d = (int)(intptr_t)lv_event_get_user_data(e);
     pw.len += d;
-    if (pw.pin) {
-        if (pw.len > 8) pw.len = 8;
-        if (pw.len < 4) pw.len = 4;
-    } else {
-        if (pw.len > 24) pw.len = 24;
-        if (pw.len < 4) pw.len = 4;
-    }
+    if (pw.len < 4) pw.len = 4;
+    if (pw.len > 20) pw.len = 20;
     pw_gen();
 }
 
 static void pw_toggle(lv_event_t *e)
 {
-    int what = (int)(intptr_t)lv_event_get_user_data(e);
-    if (what == 0) pw.num = !pw.num;
-    if (what == 1) pw.sym = !pw.sym;
-    if (what == 2) { pw.pin = !pw.pin; pw.len = pw.pin ? 4 : 12; }
+    pw.pin = (int)(intptr_t)lv_event_get_user_data(e);
+    if (pw.len > 20) pw.len = 20;
+    if (pw.len < 4) pw.len = 4;
     pw_gen();
 }
 
@@ -417,42 +422,60 @@ static void pw_make(lv_event_t *e) { (void)e; pw_gen(); }
 void tool_pass_open(lv_obj_t *scr)
 {
     title(scr, "ПАРОЛИ");
+    pw.modelab = th_text(scr, th->small, th->accent, "ЦИФРЫ + БУКВЫ");
+    lv_obj_align(pw.modelab, LV_ALIGN_CENTER, 0, -142);
+
     pw.out = th_text(scr, th->body, th->text, "");
-    lv_obj_set_width(pw.out, 360);
+    lv_obj_set_width(pw.out, 340);
     lv_label_set_long_mode(pw.out, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_align(pw.out, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(pw.out, LV_ALIGN_CENTER, 0, -84);
-    pw.modelab = th_text(scr, th->small, th->accent, "ПАРОЛЬ");
-    lv_obj_align(pw.modelab, LV_ALIGN_CENTER, 0, -142);
+    lv_obj_align(pw.out, LV_ALIGN_CENTER, 0, -78);
 
     lv_obj_t *minus = th_button(scr, "-", false, NULL);
     lv_obj_set_size(minus, 58, 44);
-    lv_obj_align(minus, LV_ALIGN_CENTER, -98, -16);
+    lv_obj_align(minus, LV_ALIGN_CENTER, -98, -10);
     lv_obj_add_event_cb(minus, pw_more, LV_EVENT_CLICKED, (void *)(intptr_t)-1);
-    pw.lenlab = th_text(scr, th->body, th->text, "16");
-    lv_obj_align(pw.lenlab, LV_ALIGN_CENTER, 0, -16);
+    pw.lenlab = th_text(scr, th->body, th->text, "12");
+    lv_obj_align(pw.lenlab, LV_ALIGN_CENTER, 0, -10);
     lv_obj_t *plus = th_button(scr, "+", false, NULL);
     lv_obj_set_size(plus, 58, 44);
-    lv_obj_align(plus, LV_ALIGN_CENTER, 98, -16);
+    lv_obj_align(plus, LV_ALIGN_CENTER, 98, -10);
     lv_obj_add_event_cb(plus, pw_more, LV_EVENT_CLICKED, (void *)(intptr_t)1);
 
-    chip(scr, 72, 268, 98, "ЦИФРЫ", true, pw_toggle, (void *)0);
-    chip(scr, 184, 268, 98, "СИМВОЛЫ", true, pw_toggle, (void *)1);
-    chip(scr, 296, 268, 98, "PIN", false, pw_toggle, (void *)2);
+    pw.m1 = lv_button_create(scr);
+    lv_obj_set_size(pw.m1, 132, 42);
+    lv_obj_align(pw.m1, LV_ALIGN_CENTER, -72, 70);
+    lv_obj_set_style_radius(pw.m1, th->radius, 0);
+    lv_obj_set_style_bg_opa(pw.m1, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(pw.m1, lv_color_hex(0x141414), 0);
+    lv_obj_set_style_border_width(pw.m1, 1, 0);
+    lv_obj_set_style_border_color(pw.m1, lv_color_hex(0x2A2A2A), 0);
+    lv_obj_add_event_cb(pw.m1, pw_toggle, LV_EVENT_CLICKED, (void *)(intptr_t)1);
+    { lv_obj_t *l = th_text(pw.m1, th->small, th->text, "ЦИФРЫ"); lv_obj_center(l); }
+
+    pw.m2 = lv_button_create(scr);
+    lv_obj_set_size(pw.m2, 170, 42);
+    lv_obj_align(pw.m2, LV_ALIGN_CENTER, 86, 70);
+    lv_obj_set_style_radius(pw.m2, th->radius, 0);
+    lv_obj_set_style_bg_opa(pw.m2, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(pw.m2, lv_color_hex(0x141414), 0);
+    lv_obj_set_style_border_width(pw.m2, 1, 0);
+    lv_obj_set_style_border_color(pw.m2, lv_color_hex(th->accent), 0);
+    lv_obj_add_event_cb(pw.m2, pw_toggle, LV_EVENT_CLICKED, (void *)(intptr_t)0);
+    { lv_obj_t *l = th_text(pw.m2, th->small, th->text, "ЦИФРЫ+БУКВЫ"); lv_obj_center(l); }
+
     lv_obj_t *gen = th_button(scr, "СОЗДАТЬ", true, pw_make);
-    lv_obj_set_size(gen, 210, 52);
-    lv_obj_align(gen, LV_ALIGN_CENTER, 0, 126);
-    lv_obj_t *hint = th_text(scr, th->tiny ? th->tiny : th->small, th->dim, th_label("TRNG · 4-24"));
-    lv_obj_align(hint, LV_ALIGN_CENTER, 0, 170);
-    pw.len = 16;
+    lv_obj_set_size(gen, 220, 54);
+    lv_obj_align(gen, LV_ALIGN_CENTER, 0, 140);
+
+    pw.len = 12;
     pw.pin = 0;
-    pw.sym = 1;
+    pw.sym = 0;
     pw.num = 1;
     pw_gen();
-    power_keep(PWR_APP, true);
 }
 
-void tool_pass_close(void) { pw.out = NULL; }
+void tool_pass_close(void) { pw.out = NULL; pw.m1 = NULL; pw.m2 = NULL; }
 
 /* ================= pedometer ================= */
 static struct { lv_obj_t *arc, *steps, *goal, *best; lv_timer_t *timer; } pd;
@@ -639,6 +662,7 @@ static void alarm_save(void)
 {
     if (alarm_cb) alarm_cb();
 }
+void tool_alarm_save(void) { alarm_save(); }
 
 static void al_step(lv_event_t *e)
 {
@@ -674,7 +698,11 @@ static void al_stop(lv_event_t *e)
 static void al_repeat(lv_timer_t *t)
 {
     (void)t;
-    if (al.ringing) sound_play(SFX_ALARM);
+    if (al.ringing) {
+        if (sound_muted()) sound_mute(false);
+        if (sound_level() < 0.8f) sound_set_volume(1.0f);
+        sound_play(SFX_ALARM);
+    }
 }
 
 static void alarm_overlay(void)
@@ -684,14 +712,14 @@ static void alarm_overlay(void)
     lv_obj_set_size(al.overlay, SCR, SCR);
     th_screen(al.overlay);
     lv_obj_add_flag(al.overlay, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_t *l = th_text(al.overlay, th->big ? th->big : th->body, th->accent, "ПОДЪЁМ");
-    lv_obj_align(l, LV_ALIGN_CENTER, 0, -92);
+    lv_obj_t *l = th_text(al.overlay, th->big ? th->big : th->body, th->accent, "БУДИЛЬНИК");
+    lv_obj_align(l, LV_ALIGN_CENTER, 0, -110);
     lv_obj_t *t = th_text(al.overlay, th->digits, th->text, "");
     lv_label_set_text_fmt(t, "%02d:%02d", al.h, al.m);
-    lv_obj_align(t, LV_ALIGN_CENTER, 0, 0);
+    lv_obj_align(t, LV_ALIGN_CENTER, 0, -10);
     lv_obj_t *b = th_button(al.overlay, "СТОП", true, al_stop);
-    lv_obj_set_size(b, 170, 54);
-    lv_obj_align(b, LV_ALIGN_CENTER, 0, 166);
+    lv_obj_set_size(b, 200, 64);
+    lv_obj_align(b, LV_ALIGN_CENTER, 0, 150);
 }
 
 static void alarm_check(lv_timer_t *t)
@@ -707,32 +735,33 @@ static void alarm_check(lv_timer_t *t)
     al.ringing = true;
     power_wake();
     power_keep(PWR_ALARM, true);
+    if (sound_muted()) sound_mute(false);
+    if (sound_level() < 0.8f) sound_set_volume(1.0f);
     sound_play(SFX_ALARM);
     alarm_overlay();
-    al.repeat = lv_timer_create(al_repeat, 4200, NULL);
+    al.repeat = lv_timer_create(al_repeat, 3200, NULL);
 }
 
 static void al_plus(lv_event_t *e) { al_step(e); }
 
 void tool_alarm_open(lv_obj_t *scr)
 {
-    title(scr, "БУДИЛЬНИК");
     al.time = th_text(scr, th->digits, th->text, "");
-    lv_obj_align(al.time, LV_ALIGN_CENTER, 0, -64);
-    static const int bx[4] = {-146, 146, -146, 146}, by[4] = {-150, -150, 40, 40};
+    lv_obj_align(al.time, LV_ALIGN_CENTER, 0, -20);
+    static const int bx[4] = {-110, 110, -110, 110}, by[4] = {-56, -56, 26, 26};
+    static const char *sym[] = {"-", "+", "-", "+"};
     for (int i = 0; i < 4; i++) {
-        lv_obj_t *b = th_button(scr, i & 1 ? "+" : "-", false, NULL);
-        lv_obj_set_size(b, 56, 40);
+        lv_obj_t *b = th_button(scr, sym[i], false, NULL);
+        lv_obj_set_size(b, 52, 40);
         lv_obj_align(b, LV_ALIGN_CENTER, bx[i], by[i]);
         lv_obj_add_event_cb(b, al_plus, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     }
     al.status = th_text(scr, th->small, th->dim, "");
     lv_obj_align(al.status, LV_ALIGN_CENTER, 0, 96);
     al.enable = th_button(scr, "ВКЛ", true, al_toggle);
-    lv_obj_set_size(al.enable, 200, 48);
-    lv_obj_align(al.enable, LV_ALIGN_CENTER, 0, 136);
+    lv_obj_set_size(al.enable, 180, 48);
+    lv_obj_align(al.enable, LV_ALIGN_CENTER, 0, 146);
     al_paint();
-    power_keep(PWR_APP, true);
 }
 
 void tool_alarm_close(void) { al.time = NULL; }
@@ -896,7 +925,7 @@ void tool_level_close(void)
 }
 
 /* ================= settings ================= */
-static struct { lv_obj_t *val[9]; int bright; void (*bright_cb)(int); void (*save_cb)(void); } stg = {.bright = 80};
+static struct { lv_obj_t *val[3]; int bright; void (*bright_cb)(int); void (*save_cb)(void); } stg = {.bright = 80};
 void tools_on_settings_save(void (*cb)(void)) { stg.save_cb = cb; }
 void tools_on_brightness(void (*cb)(int pct)) { stg.bright_cb = cb; }
 void tool_settings_brightness(int pct) { stg.bright = pct < 10 ? 10 : pct > 100 ? 100 : pct; }
@@ -910,97 +939,60 @@ static void stg_paint(void)
     static const char *faces[] = {"Киберпанк", "Матрица", "Аналог", "Минимал", "Спорт"};
     lv_label_set_text(stg.val[0], faces[shell_face() % 5]);
     lv_label_set_text(stg.val[1], th->name);
-    char b[24];
+    char b[32];
     int to = power_timeout();
     if (to <= 0) snprintf(b, sizeof b, "Никогда"); else snprintf(b, sizeof b, "%d с", to);
     lv_label_set_text(stg.val[2], b);
-    snprintf(b, sizeof b, "%d%%", stg.bright);
-    lv_label_set_text(stg.val[3], b);
-    if (sound_muted()) snprintf(b, sizeof b, "Тихо");
-    else snprintf(b, sizeof b, "%d%%", (int)(sound_level() * 100 + 0.5f));
-    lv_label_set_text(stg.val[4], b);
-    snprintf(b, sizeof b, "%d", shell_steps_goal());
-    lv_label_set_text(stg.val[5], b);
-    int ah=0,am=0; bool aon=false; tool_alarm_get(&ah,&am,&aon);
-    if (aon) snprintf(b, sizeof b, "%02d:%02d", ah, am); else snprintf(b, sizeof b, "Выкл");
-    lv_label_set_text(stg.val[6], b);
-    lv_label_set_text(stg.val[7], phone_connected() ? "Вкл" : "Нет");
-    lv_label_set_text(stg.val[8], "Открыть");
 }
 
 static void stg_tap(lv_event_t *e)
 {
     int idx = (int)(intptr_t)lv_event_get_user_data(e);
     switch (idx) {
-    case 0: shell_set_face((shell_face() + 1) % 5); break;
-    case 1: shell_set_theme((theme_index() + 1) % TH_COUNT); return; /* rebuilds screen */
+    case 0:
+        shell_set_face((shell_face() + 1) % 5);
+        break;
+    case 1:
+        shell_set_theme((theme_index() + 1) % TH_COUNT);
+        return; /* rebuilds screen */
     case 2: {
-        static const int opts[] = {15,30,60,120,300,0}; static int oi = 1;
+        static const int opts[] = {15, 30, 60, 120, 300, 0};
+        static int oi = 1;
         int cur = power_timeout();
-        for (int i=0;i<6;i++) if (opts[i]==cur) { oi=i; break; }
-        oi = (oi + 1) % 6; shell_set_timeout(opts[oi]); break;
-    }
-    case 3:
-        stg.bright += 10; if (stg.bright > 100) stg.bright = 20;
-        if (stg.bright_cb) stg.bright_cb(stg.bright);
-        break;
-    case 4:
-        if (sound_muted()) { sound_mute(false); sound_set_volume(0.25f); }
-        else {
-            float v = sound_level() + 0.25f;
-            if (v > 1.01f) { sound_mute(true); }
-            else sound_set_volume(v);
-        }
-        sound_play(SFX_TICK);
-        break;
-    case 5: {
-        int g = shell_steps_goal() + 2000;
-        if (g > 20000) g = 2000;
-        step_set_goal(g);
+        for (int i = 0; i < 6; i++) if (opts[i] == cur) { oi = i; break; }
+        oi = (oi + 1) % 6;
+        shell_set_timeout(opts[oi]);
         break;
     }
-    case 6: {
-        int ah=0,am=0; bool aon=false; tool_alarm_get(&ah,&am,&aon);
-        if (!aon) { tool_alarm_set(7,0,true); }
-        else { ah = (ah + 1) % 24; tool_alarm_set(ah,am,true); }
-        break;
-    }
-    case 7: shell_open("bt"); return;
-    case 8: shell_open("notify"); return;
     }
     stg_paint();
     stg_save();
-    if (idx != 4) sound_play(SFX_TICK);
-}
-
-static void stg_long(lv_event_t *e)
-{
-    int idx = (int)(intptr_t)lv_event_get_user_data(e);
-    if (idx == 6) { int ah=0,am=0; bool aon=false; tool_alarm_get(&ah,&am,&aon); tool_alarm_set(ah,am,!aon); stg_paint(); stg_save(); sound_play(SFX_TAP); }
-    if (idx == 4) { sound_mute(!sound_muted()); stg_paint(); stg_save(); }
+    sound_play(SFX_TICK);
 }
 
 void tool_settings_open(lv_obj_t *scr)
 {
     title(scr, "СИСТЕМА");
-    static const char *names[] = {"Циферблат", "Тема", "Сон", "Яркость", "Громкость", "Цель шагов", "Будильник", "Bluetooth", "Уведомления"};
-    for (int i = 0; i < 9; i++) {
-        int y = 80 + i * 36;
-        lv_obj_t *row = th_box(scr, 58, y, 350, 32, 10, th->panel);
+    static const char *names[] = {"Циферблат", "Тема", "Автосон"};
+    for (int i = 0; i < 3; i++) {
+        int y = 138 + i * 78;
+        lv_obj_t *row = th_box(scr, 83, y, 300, 62, 18, 0x141414);
         lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(row, stg_tap, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-        lv_obj_add_event_cb(row, stg_long, LV_EVENT_LONG_PRESSED, (void *)(intptr_t)i);
+        lv_obj_set_style_border_width(row, 1, 0);
+        lv_obj_set_style_border_color(row, lv_color_hex(0x2A2A2A), 0);
+        lv_obj_set_style_pad_hor(row, 20, 0);
         lv_obj_t *l = th_text(row, th->small, th->dim, names[i]);
-        lv_obj_align(l, LV_ALIGN_LEFT_MID, 14, 0);
-        stg.val[i] = th_text(row, th->small, th->text, "");
-        lv_obj_align(stg.val[i], LV_ALIGN_RIGHT_MID, -14, 0);
+        lv_obj_align(l, LV_ALIGN_LEFT_MID, 20, 0);
+        stg.val[i] = th_text(row, th->body, th->text, "");
+        lv_obj_align(stg.val[i], LV_ALIGN_RIGHT_MID, -20, 0);
     }
     stg_paint();
 }
 
 void tool_settings_close(void)
 {
-    for (int i = 0; i < 9; i++) stg.val[i] = NULL;
+    for (int i = 0; i < 3; i++) stg.val[i] = NULL;
 }
 
 /* ================= quick brightness / volume ================= */
@@ -1082,6 +1074,236 @@ void tool_volume_open(lv_obj_t *scr)
 }
 void tool_volume_close(void) { qv.val = NULL; qv.bar = NULL; }
 
+/* ================= screen and sound ================= */
+static struct { lv_obj_t *bval, *vval, *bbar, *vbar, *bmute, *bcol, *vcol; } ds;
+
+static void ds_paint(void)
+{
+    if (!ds.bval) return;
+    int b = stg.bright;
+    if (b < 10) b = 10;
+    if (b > 100) b = 100;
+    lv_label_set_text_fmt(ds.bval, "%d%%", b);
+    lv_bar_set_value(ds.bbar, b, LV_ANIM_ON);
+
+    int v = sound_muted() ? 0 : (int)(sound_level() * 100 + 0.5f);
+    if (v < 0) v = 0;
+    if (v > 100) v = 100;
+    if (sound_muted() || v == 0) lv_label_set_text(ds.vval, "ВЫКЛ");
+    else lv_label_set_text_fmt(ds.vval, "%d%%", v);
+    lv_bar_set_value(ds.vbar, sound_muted() ? 0 : v, LV_ANIM_ON);
+    if (ds.bmute) {
+        bool on = sound_muted() || v == 0;
+        lv_obj_set_style_bg_color(ds.bmute, lv_color_hex(0x141414), 0);
+        lv_obj_set_style_border_color(ds.bmute, lv_color_hex(on ? th->accent : 0x2A2A2A), 0);
+        lv_obj_t *l = lv_obj_get_child(ds.bmute, 0);
+        if (l) lv_obj_set_style_text_color(l, lv_color_hex(on ? th->text : th->dim), 0);
+    }
+}
+
+static int ds_snap10(int v)
+{
+    v = (v + 5) / 10 * 10;
+    if (v < 0) v = 0;
+    if (v > 100) v = 100;
+    return v;
+}
+
+static void ds_set_bright(int v)
+{
+    v = ds_snap10(v);
+    if (v < 10) v = 10;
+    if (v == stg.bright) return;
+    stg.bright = v;
+    if (stg.bright_cb) stg.bright_cb(stg.bright);
+    stg_save();
+    ds_paint();
+}
+
+static void ds_set_vol(int v)
+{
+    v = ds_snap10(v);
+    int cur = sound_muted() ? 0 : (int)(sound_level() * 100 + 0.5f);
+    if (v <= 0) {
+        if (cur == 0 && sound_muted()) return;
+        sound_mute(true);
+        sound_set_volume(0);
+    } else {
+        if (!sound_muted() && v == cur) return;
+        sound_mute(false);
+        sound_set_volume(v / 100.0f);
+    }
+    stg_save();
+    ds_paint();
+}
+
+static int ds_y_to_val(lv_obj_t *bar)
+{
+    lv_point_t p;
+    lv_indev_get_point(lv_indev_active(), &p);
+    lv_area_t a;
+    lv_obj_get_coords(bar, &a);
+    int h = a.y2 - a.y1;
+    if (h < 1) h = 1;
+    int v = (a.y2 - p.y) * 100 / h;
+    if (v < 0) v = 0;
+    if (v > 100) v = 100;
+    return v;
+}
+
+static void ds_bdrag(lv_event_t *e)
+{
+    (void)e;
+    ds_set_bright(ds_y_to_val(ds.bbar));
+}
+
+static void ds_vdrag(lv_event_t *e)
+{
+    (void)e;
+    ds_set_vol(ds_y_to_val(ds.vbar));
+}
+
+static void ds_mute(lv_event_t *e)
+{
+    (void)e;
+    if (sound_muted() || sound_level() < 0.01f) {
+        sound_mute(false);
+        sound_set_volume(0.5f);
+    } else {
+        sound_mute(true);
+        sound_set_volume(0);
+    }
+    stg_save();
+    ds_paint();
+    sound_play(SFX_TAP);
+}
+
+static lv_obj_t *ds_col(lv_obj_t *scr, int x, const char *name, lv_obj_t **val, lv_obj_t **bar,
+                        lv_event_cb_t drag)
+{
+    lv_obj_t *col = th_box(scr, x, 96, 150, 290, 28, 0x101010);
+    lv_obj_set_style_border_width(col, 0, 0);
+    lv_obj_add_flag(col, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(col, drag, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(col, drag, LV_EVENT_PRESSING, NULL);
+
+    lv_obj_t *n = th_text(col, th->small, th->dim, name);
+    lv_obj_align(n, LV_ALIGN_TOP_MID, 0, 10);
+
+    *val = th_text(col, th->big ? th->big : th->body, th->text, "");
+    lv_obj_align(*val, LV_ALIGN_TOP_MID, 0, 40);
+
+    *bar = lv_bar_create(col);
+    lv_obj_set_size(*bar, 72, 170);
+    lv_obj_align(*bar, LV_ALIGN_TOP_MID, 0, 84);
+    lv_bar_set_range(*bar, 0, 100);
+    lv_bar_set_orientation(*bar, LV_BAR_ORIENTATION_VERTICAL);
+    lv_obj_set_style_bg_color(*bar, lv_color_hex(0x1C1C1E), 0);
+    lv_obj_set_style_bg_opa(*bar, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(*bar, lv_color_hex(th->accent), LV_PART_INDICATOR);
+    lv_obj_set_style_radius(*bar, 28, 0);
+    lv_obj_set_style_radius(*bar, 28, LV_PART_INDICATOR);
+    lv_obj_set_style_anim_duration(*bar, 80, 0);
+    lv_obj_add_flag(*bar, LV_OBJ_FLAG_EVENT_BUBBLE);
+    return col;
+}
+
+void tool_display_open(lv_obj_t *scr)
+{
+    title(scr, "ЭКРАН И ЗВУК");
+    ds.bcol = ds_col(scr, 72, "ЯРКОСТЬ", &ds.bval, &ds.bbar, ds_bdrag);
+    ds.vcol = ds_col(scr, 244, "ЗВУК", &ds.vval, &ds.vbar, ds_vdrag);
+
+    ds.bmute = lv_button_create(ds.vcol);
+    lv_obj_set_size(ds.bmute, 100, 36);
+    lv_obj_align(ds.bmute, LV_ALIGN_BOTTOM_MID, 0, -10);
+    lv_obj_set_style_radius(ds.bmute, th->radius, 0);
+    lv_obj_set_style_bg_opa(ds.bmute, LV_OPA_COVER, 0);
+    lv_obj_set_style_bg_color(ds.bmute, lv_color_hex(0x141414), 0);
+    lv_obj_set_style_border_width(ds.bmute, 1, 0);
+    lv_obj_set_style_border_color(ds.bmute, lv_color_hex(0x2A2A2A), 0);
+    lv_obj_add_event_cb(ds.bmute, ds_mute, LV_EVENT_CLICKED, NULL);
+    lv_obj_t *l = th_text(ds.bmute, th->small, th->dim, "ВЫКЛ");
+    lv_obj_center(l);
+    ds_paint();
+}
+
+void tool_display_close(void)
+{
+    ds.bval = ds.vval = ds.bbar = ds.vbar = ds.bmute = ds.bcol = ds.vcol = NULL;
+}
+
+/* ================= weather ================= */
+static struct {
+    int temp, code, hum, wind;
+    int ht[4], hc[4], hn;
+    bool has;
+} wt = {.temp = 12, .code = 2, .hum = 55, .wind = 3, .ht = {12, 11, 10, 9}, .hc = {2, 3, 3, 61}, .hn = 4, .has = true};
+
+static const char *wt_label(int code)
+{
+    if (code == 0) return "Ясно";
+    if (code <= 3) return "Облачно";
+    if (code <= 48) return "Туман";
+    if (code <= 67) return "Дождь";
+    if (code <= 77) return "Снег";
+    if (code <= 82) return "Ливень";
+    if (code <= 99) return "Гроза";
+    return "Погода";
+}
+
+static const char *wt_icon(int code)
+{
+    if (code == 0) return "SUN";
+    if (code <= 3) return "CLOUD";
+    if (code <= 48) return "FOG";
+    if (code <= 67) return "RAIN";
+    if (code <= 77) return "SNOW";
+    if (code <= 99) return "STORM";
+    return "--";
+}
+
+void tool_weather_set(int temp_c, int code, int hum, int wind_ms, const int *next_temp, const int *next_code, int n)
+{
+    wt.temp = temp_c; wt.code = code; wt.hum = hum; wt.wind = wind_ms; wt.has = true;
+    wt.hn = n > 4 ? 4 : n;
+    for (int i = 0; i < wt.hn; i++) { wt.ht[i] = next_temp ? next_temp[i] : 0; wt.hc[i] = next_code ? next_code[i] : 0; }
+}
+
+void tool_weather_open(lv_obj_t *scr)
+{
+    title(scr, "ПОГОДА");
+    char b[64];
+    lv_obj_t *t = th_text(scr, th->digits ? th->digits : th->big, th->text, "");
+    if (wt.has) snprintf(b, sizeof b, "%d°", wt.temp); else snprintf(b, sizeof b, "--");
+    lv_label_set_text(t, b);
+    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 86);
+
+    lv_obj_t *cond = th_text(scr, th->body, th->accent, wt.has ? wt_label(wt.code) : "НЕТ ДАННЫХ");
+    lv_obj_align(cond, LV_ALIGN_TOP_MID, 0, 148);
+
+    snprintf(b, sizeof b, "Ветер %d м/с   Влажн. %d%%", wt.wind, wt.hum);
+    lv_obj_t *meta = th_text(scr, th->small, th->dim, wt.has ? b : "Синхр. через панель");
+    lv_obj_align(meta, LV_ALIGN_TOP_MID, 0, 184);
+
+    static const char *lbl[4] = {"+1ч", "+3ч", "+6ч", "+12ч"};
+    for (int i = 0; i < 4; i++) {
+        int x = 72 + i * 84;
+        lv_obj_t *card = th_box(scr, x, 250, 74, 108, 12, 0x141414);
+        lv_obj_set_style_border_width(card, 1, 0);
+        lv_obj_set_style_border_color(card, lv_color_hex(0x2A2A2A), 0);
+        lv_obj_t *h = th_text(card, th->tiny ? th->tiny : th->small, th->dim, lbl[i]);
+        lv_obj_align(h, LV_ALIGN_TOP_MID, 0, 8);
+        lv_obj_t *it = th_text(card, th->tiny ? th->tiny : th->small, th->accent, (wt.has && i < wt.hn) ? wt_icon(wt.hc[i]) : "--");
+        lv_obj_align(it, LV_ALIGN_TOP_MID, 0, 38);
+        if (wt.has && i < wt.hn) snprintf(b, sizeof b, "%d°", wt.ht[i]); else snprintf(b, sizeof b, "--");
+        lv_obj_t *vt = th_text(card, th->body, th->text, b);
+        lv_obj_align(vt, LV_ALIGN_TOP_MID, 0, 68);
+    }
+}
+
+void tool_weather_close(void) {}
+
 /* ================= calculator ================= */
 static struct {
     lv_obj_t *expr, *res;
@@ -1158,8 +1380,15 @@ static bool ca_eval(void)
 static void ca_input(const char *key)
 {
     if (!key || !*key) return;
-    if (ca.err && strcmp(key, "C") != 0) ca_clear();
-    if (!strcmp(key, "C")) { ca_clear(); sound_play(SFX_TAP); return; }
+    if (!strcmp(key, "C") || !strcmp(key, "AC")) { ca_clear(); sound_play(SFX_TAP); return; }
+    if (ca.err) ca_clear();
+    if (!strcmp(key, "±")) {
+        char *t = ca.entering_b ? ca.b : ca.a;
+        if (!t[0] || !strcmp(t, "0")) return;
+        if (t[0] == '-') memmove(t, t + 1, strlen(t));
+        else { size_t n = strlen(t); if (n < 15) { memmove(t + 1, t, n + 1); t[0] = '-'; } }
+        ca_show(); sound_play(SFX_TICK); return;
+    }
     if (!strcmp(key, "<")) {
         char *t = ca.entering_b ? ca.b : ca.a;
         size_t n = strlen(t);
@@ -1218,9 +1447,8 @@ static lv_obj_t *ca_key(lv_obj_t *scr, int x, int y, int w, int h, const char *t
     lv_obj_set_style_radius(b, h / 2, 0);
     lv_obj_set_style_bg_color(b, lv_color_hex(fill), 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-    lv_obj_set_style_border_width(b, 1, 0);
-    lv_obj_set_style_border_color(b, lv_color_hex(th->faint), 0);
     lv_obj_set_style_shadow_width(b, 0, 0);
+    lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(b, ca_btn_cb, LV_EVENT_CLICKED, (void *)key);
     lv_obj_t *l = lv_label_create(b);
     lv_label_set_text(l, txt);
@@ -1233,55 +1461,55 @@ static lv_obj_t *ca_key(lv_obj_t *scr, int x, int y, int w, int h, const char *t
 void tool_calc_open(lv_obj_t *scr)
 {
     memset(&ca, 0, sizeof ca);
-    ca.expr = th_text(scr, th->small, th->dim, "");
+    lv_obj_set_style_bg_color(scr, lv_color_hex(0x000000), 0);
+
+    ca.expr = th_text(scr, th->small, 0x8E8E93, "");
     lv_obj_set_width(ca.expr, 260);
     lv_obj_set_height(ca.expr, 22);
     lv_label_set_long_mode(ca.expr, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_text_align(ca.expr, LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_align(ca.expr, LV_ALIGN_TOP_MID, 0, 86);
+    lv_obj_align(ca.expr, LV_ALIGN_TOP_MID, 0, 82);
 
-    ca.res = th_text(scr, th->big ? th->big : th->body, th->text, "0");
+    ca.res = th_text(scr, th->big ? th->big : th->body, 0xFFFFFF, "0");
     lv_obj_set_width(ca.res, 260);
-    lv_obj_set_height(ca.res, 46);
+    lv_obj_set_height(ca.res, 48);
     lv_label_set_long_mode(ca.res, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_text_align(ca.res, LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_align(ca.res, LV_ALIGN_TOP_MID, 0, 112);
+    lv_obj_align(ca.res, LV_ALIGN_TOP_MID, 0, 108);
 
+    /* Apple Watch style: C ± % /  7 8 9 x  4 5 6 -  1 2 3 +  0 . = */
     static const char *const keys[5][4] = {
-        {"C", "<", "%", "/"},
+        {"C", "±", "%", "/"},
         {"7", "8", "9", "*"},
         {"4", "5", "6", "-"},
         {"1", "2", "3", "+"},
         {"0", ".", "=", "="}
     };
     static const char *const show[5][4] = {
-        {"C", "<", "%", "/"},
-        {"7", "8", "9", "x"},
+        {"C", "±", "%", "÷"},
+        {"7", "8", "9", "×"},
         {"4", "5", "6", "-"},
         {"1", "2", "3", "+"},
         {"0", ".", "=", "="}
     };
 
-    /* safe inset >= 48px from 466px round edge */
-    int bw = 64, bh = 44, gap = 6;
+    int bw = 62, bh = 46, gap = 8;
     int grid_w = bw * 4 + gap * 3;
-    int x0 = (SCR - grid_w) / 2; /* 93px margin */
+    int x0 = (SCR - grid_w) / 2;
     int y0 = 164;
     for (int r = 0; r < 4; r++) {
         for (int c = 0; c < 4; c++) {
-            const char *k = keys[r][c];
-            const char *lab = show[r][c];
-            uint32_t fill = th->panel;
-            uint32_t ink = th->text;
-            if (c == 3) ink = th->accent;
-            if (r == 0 && c < 3) ink = 0xFFD6A0;
-            ca_key(scr, x0 + c * (bw + gap), y0 + r * (bh + gap), bw, bh, lab, fill, ink, k);
+            uint32_t fill = 0x1C1C1E;
+            uint32_t ink = 0xFFFFFF;
+            if (c == 3) { fill = 0xFF9F0A; ink = 0xFFFFFF; }
+            else if (r == 0) { fill = 0x333333; ink = 0xFFFFFF; }
+            ca_key(scr, x0 + c * (bw + gap), y0 + r * (bh + gap), bw, bh, show[r][c], fill, ink, keys[r][c]);
         }
     }
     int y4 = y0 + 4 * (bh + gap);
-    ca_key(scr, x0, y4, bw * 2 + gap, bh, "0", th->panel, th->text, "0");
-    ca_key(scr, x0 + 2 * (bw + gap), y4, bw, bh, ".", th->panel, th->text, ".");
-    ca_key(scr, x0 + 3 * (bw + gap), y4, bw, bh, "=", th->accent, th->bg, "=");
+    ca_key(scr, x0, y4, bw * 2 + gap, bh, "0", 0x1C1C1E, 0xFFFFFF, "0");
+    ca_key(scr, x0 + 2 * (bw + gap), y4, bw, bh, ".", 0x1C1C1E, 0xFFFFFF, ".");
+    ca_key(scr, x0 + 3 * (bw + gap), y4, bw, bh, "=", 0xFF9F0A, 0xFFFFFF, "=");
     ca_show();
 }
 

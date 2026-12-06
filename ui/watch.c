@@ -374,9 +374,7 @@ void watch_update(void)
         lv_label_set_text(w.sp_time, hm);
         lv_label_set_text(w.sp_date, th_label(date));
         lv_label_set_text_fmt(w.sp_steps, "%d", steps);
-        char goal[40];
-        fmt_num(goal, sizeof goal, shell_steps_goal());
-        snprintf(s, sizeof s, "ИЗ %s", goal);
+        snprintf(s, sizeof s, "ИЗ 10K");
         lv_label_set_text(w.sp_goal, th_label(s));
         int pct = steps * 100 / (shell_steps_goal() > 0 ? shell_steps_goal() : 8000);
         if (bat >= 0) lv_arc_set_value(w.sp_ring[1], pct > 100 ? 100 : pct);
