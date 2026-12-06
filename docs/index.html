@@ -190,11 +190,16 @@ code{background:#0e0e10;border:1px solid var(--line);border-radius:5px;padding:1
 
         <div class="card">
           <h3>Активность</h3>
-          <div><label for="goal">Цель по шагам за день</label><input type="number" id="goal" min="1000" max="50000" step="500" value="8000"></div>
           <div><label for="alarm">Будильник</label>
             <div class="row" style="margin-top:0"><input type="time" id="alarm" value="07:30" style="max-width:150px">
             <label class="switch"><input type="checkbox" id="alarmOn" aria-label="Будильник"><span></span></label></div></div>
-          <p class="muted">Шаги считает акселерометр. Лучший результат дня хранится в памяти брелока.</p>
+          <p class="muted">Шаги считает акселерометр. Цель фиксирована: 10 000 шагов в день. Лучший результат хранится в памяти брелока.</p>
+        </div>
+
+        <div class="card">
+          <h3>Время и погода</h3>
+          <div class="row" style="margin-top:0"><button class="ghost" id="syncTime">Синхр. время</button><button class="ghost" id="syncWeather">Синхр. погоду</button></div>
+          <p class="muted" id="syncHint">Время выставляется по Киеву (Europe/Kyiv). Погода берётся из Open-Meteo для Киева и сохраняется в брелоке.</p>
         </div>
 
         <div class="card">
@@ -302,7 +307,7 @@ function onLine(l) {
     const s = JSON.parse(l.slice(3));
     $('scr').textContent = s.scr || '—';
     $('bat').textContent = s.bat >= 0 ? `${s.bat}%${s.ch ? ' · заряжается' : ''}` : '—';
-    $('steps').textContent = s.goal > 0 ? `${s.steps} / ${s.goal}` : s.steps;
+    $('steps').textContent = `${s.steps} / 10000`;
     $('ring').style.setProperty('--p', Math.max(0, Math.min(100, s.bat)) + '%');
     $('faceName').textContent = FACES[s.face] || FACES[0];
     if (s.t) $('clock').textContent = new Date(s.t * 1000).toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit'});
@@ -368,6 +373,7 @@ async function openPort(p) {
   state('По кабелю', true);
   cfg = null;
   const ask = setInterval(() => { if (cfg || !port) clearInterval(ask); else send('config'); }, 1000);
+  setTimeout(autoSync, 800);
 }
 async function closePort() {
   if (!port) {
@@ -397,6 +403,34 @@ $('usb').onclick = async () => {
   try { await openPort(await navigator.serial.requestPort({filters: [{usbVendorId: 0x303a}]})); }
   catch (e) { if (e.name !== 'NotFoundError') state('Не вышло: ' + e.message, false); }
 };
+async function syncTimeNow() {
+  const unix = Math.floor(Date.now() / 1000);
+  await send('time ' + unix);
+  $('syncHint').textContent = 'Время синхронизировано: ' + new Date().toLocaleString('ru-UA', {timeZone:'Europe/Kyiv'});
+}
+async function syncWeatherNow() {
+  try {
+    $('syncHint').textContent = 'Обновляю погоду...';
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=50.4501&longitude=30.5234&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m&hourly=temperature_2m,weather_code&forecast_hours=13&timezone=Europe%2FKyiv';
+    const r = await fetch(url); const j = await r.json();
+    const cur = j.current || {};
+    const h = j.hourly || {}; const tt = h.temperature_2m || []; const cc = h.weather_code || [];
+    const picks = [1,3,6,12];
+    let parts = ['weather', Math.round(cur.temperature_2m||0), Math.round(cur.weather_code||0), Math.round(cur.relative_humidity_2m||0), Math.round(cur.wind_speed_10m||0)];
+    for (const p of picks) { parts.push(Math.round(tt[p] ?? tt[tt.length-1] ?? 0)); parts.push(Math.round(cc[p] ?? cc[cc.length-1] ?? 0)); }
+    await send(parts.join(' '));
+    $('syncHint').textContent = `Погода обновлена: ${Math.round(cur.temperature_2m||0)}°C, Киев.`;
+  } catch (e) {
+    $('syncHint').textContent = 'Погода не обновилась: ' + e.message;
+  }
+}
+$('syncTime').onclick = syncTimeNow;
+$('syncWeather').onclick = syncWeatherNow;
+async function autoSync() {
+  try { await syncTimeNow(); } catch(e) {}
+  try { await syncWeatherNow(); } catch(e) {}
+}
+
 $('ble').onclick = async () => {
   const SVC = '50495044-4247-4b45-5950-455400000001', RX = '50495044-4247-4b45-5950-455400000002', TX = '50495044-4247-4b45-5950-455400000003';
   try {
@@ -414,6 +448,7 @@ $('ble').onclick = async () => {
     dev.addEventListener('gattserverdisconnected', () => { ble = null; state('Bluetooth отключился', false); });
     state('По Bluetooth', true);
     send('config');
+    setTimeout(autoSync, 400);
   } catch (e) { if (e.name !== 'NotFoundError') state('Bluetooth: ' + e.message, false); }
 };
 setInterval(() => { if ((port || ble) && Date.now() - alive > 4000 && alive) state('Брелок не отвечает, переподключи', false); }, 1000);
@@ -438,7 +473,6 @@ function fill() {
   $('bright').value = cfg.bright; $('brightOut').textContent = cfg.bright + '%';
   $('mute').checked = !!cfg.muted;
   $('vol').value = Math.round(cfg.vol * 100); $('volOut').textContent = Math.round(cfg.vol * 100) + '%';
-  $('goal').value = cfg.goal;
   $('alarm').value = `${String(cfg.alarm[0]).padStart(2, '0')}:${String(cfg.alarm[1]).padStart(2, '0')}`;
   $('alarmOn').checked = !!cfg.alarm[2];
   $('privacy').value = cfg.privacy;
@@ -459,7 +493,6 @@ $('power').onchange = e => send('power ' + e.target.value);
 $('bright').onchange = e => send('bright ' + e.target.value);
 $('mute').onchange = e => send('mute ' + (e.target.checked ? 1 : 0));
 $('vol').onchange = e => send('vol ' + e.target.value);
-$('goal').onchange = e => send('goal ' + e.target.value);
 $('alarm').onchange = e => { const [h, m] = e.target.value.split(':'); send(`alarm ${+h} ${+m} ${$('alarmOn').checked ? 1 : 0}`); };
 $('alarmOn').onchange = e => { const [h, m] = $('alarm').value.split(':'); send(`alarm ${+h} ${+m} ${e.target.checked ? 1 : 0}`); };
 $('privacy').onchange = e => send('privacy ' + e.target.value);
