@@ -28,8 +28,8 @@ def swipe(x0, y0, x1, y1, sec=0.25, rest=0.55):
 
 def perf(name):
     n = len(log)
-    cmd("perf", 0.4)
-    m = re.search(rb"@F (.*)", log[n:])
+    cmd("perf", 0.5)
+    m = re.search(rb"@F ([^\n]*)\n", log[n:])
     print(f"{name:22s}", m[1].decode().strip() if m else "no answer", flush=True)
 
 def measure(name, act):
@@ -46,13 +46,15 @@ for t in (2, 1):
         cmd(f"face {f}", 1.2)
         measure(f"t{t} face {name}", lambda: pump(4))
     cmd("face 0", 1)
-    measure(f"t{t} swipe faces", lambda: [swipe(380, 233, 80, 233) for _ in range(3)] + [swipe(80, 233, 380, 233) for _ in range(3)])
+    measure(f"t{t} swipe faces", lambda: [swipe(380, 233, 80, 233) for _ in range(3)])
+    cmd("home", 1)
     cmd("btn 0", 1.2)
     measure(f"t{t} scroll menu", lambda: [swipe(233, 360, 233, 100) for _ in range(4)] + [swipe(233, 100, 233, 360) for _ in range(4)])
     for a in ("calc", "timer", "g2048", "settings", "weather"):
         measure(f"t{t} open {a}", lambda: cmd(f"open {a}", 1.2))
     cmd("home", 1)
 cmd(f"theme {theme}", 1.5), cmd(f"face {face}", 1)
-if b"Guru" in log or b"assert" in log:
-    print("CRASHED")
+at = max(log.find(b"Guru"), log.find(b"assert failed"), log.find(b"task_wdt"))
+if at >= 0:
+    print("CRASHED\n" + log[max(0, at - 300):at + 1500].decode("utf-8", "replace"))
 s.close()

@@ -11,5 +11,6 @@
 #define LV_FONT_MONTSERRAT_48 1
 #define LV_USE_QRCODE 1
 #define LV_USE_ARCLABEL 1
+#define LV_USE_SNAPSHOT 1
 
 #endif

@@ -5,6 +5,7 @@
 #include "esp_attr.h"
 #include "esp_log.h"
 #include "esp_private/esp_clk.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -97,8 +98,8 @@ void clock_dump(void (*out)(const char *))
 {
     char b[120];
     int64_t us = now_us();
-    snprintf(b, sizeof b, "@T now=%lld.%03lld sure=%d synced=%lld restarts=%lu up=%lld zone=%d\n", us / 1000000, us / 1000 % 1000,
-             clock_sure(), keep.synced, (unsigned long)keep.restarts, esp_timer_get_time() / 1000000, kyiv_offset_min(us / 1000000));
+    snprintf(b, sizeof b, "@T now=%lld.%03lld sure=%d synced=%lld restarts=%lu why=%d up=%lld zone=%d\n", us / 1000000, us / 1000 % 1000,
+             clock_sure(), keep.synced, (unsigned long)keep.restarts, esp_reset_reason(), esp_timer_get_time() / 1000000, kyiv_offset_min(us / 1000000));
     out(b);
     for (int i = 0; i < keep.n && i < SYNCS; i++) {
         snprintf(b, sizeof b, "@T sync at=%lu after=%lu off_ms=%ld by=%d\n", (unsigned long)keep.log[i].at,

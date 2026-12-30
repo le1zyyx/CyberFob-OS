@@ -33,6 +33,7 @@ uint32_t th_off(void);
 const char *th_label(const char *text);              /* upper-cased when the theme writes in capitals */
 lv_obj_t *th_text(lv_obj_t *parent, const lv_font_t *font, uint32_t color, const char *text);
 lv_obj_t *th_button(lv_obj_t *parent, const char *text, bool primary, lv_event_cb_t cb);
+void th_press(lv_obj_t *o, uint32_t fill); /* lights up under the finger; fill: its usual colour */
 void th_fit(lv_obj_t *label, int width);              /* the largest font its text fits in; digits and capitals only */
 void th_screen(lv_obj_t *scr);                        /* background colour and the dot grid */
 

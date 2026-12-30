@@ -354,6 +354,25 @@ for seed, c in ((56, 14), (94, 20), (186, 20)): # boards with a big empty area: 
     except subprocess.CalledProcessError as e:
         check(f"minesweeper: a big empty area opens, board {seed}", False, e.returncode)
 
+# motion: screens and faces move as pictures, and at the end the live one is there
+def same(name, events, still, secs=2.5):
+    a, sa, _, _ = run(events, secs, "mv_a")
+    b, sb, _, _ = run(still, secs, "mv_b")
+    check(name, digest(a) == digest(b) and sa["screen"] == sb["screen"], (sa, sb))
+SWIPE = "0.5:d380,233 0.55:m330,233 0.6:m250,233 0.65:m170,233"
+for t in (0, 2, 7):
+    same(f"theme {t}: a swipe ends on the next face", f"0:H{t} 0:f3 {SWIPE} 0.7:u", f"0:H{t} 0:f4")
+    a, _, _, _ = run(f"0:H{t} 0:f3", .68, "mv_a")
+    b, _, _, _ = run(f"0:H{t} 0:f3 {SWIPE}", .68, "mv_b")
+    c, _, _, _ = run(f"0:H{t} 0:f4", .68, "mv_c")
+    check(f"theme {t}: half-way both faces show", len({digest(a), digest(b), digest(c)}) == 3)
+same("an app opened while another one comes in", "0:H2 0.5:ocalc 0.6:oqr", "0:H2 0.5:oqr")
+same("home while an app comes in", "0:H2 0.5:ocalc 0.6:B 0.65:B", "0:H2 0.5:P 1:B")
+a, _, _, _ = run(f"0:H2 0:f3 {SWIPE}", 2, "mv_a")
+b, _, _, _ = run(f"0:H2 0:f3 {SWIPE} 0.8:Z", 2, "mv_b")
+c, _, _, _ = run("0:H2 0:f3 0.8:Z", 2, "mv_c")
+check("a message shows while a finger holds two faces", digest(b) == digest(c) != digest(a))
+
 # the alarm: 07:30 on, rings; stopped and moved to 07:31, it rings again the same day
 def loud(wavp, a, b):
     with wave.open(wavp, "rb") as w:

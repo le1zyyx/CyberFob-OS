@@ -10,7 +10,7 @@ add_subdirectory(../third_party/lvgl lvgl)
 file(GLOB THEME_FONTS ../ui/fonts/font_*_*.c)
 set(UI ../ui/imu.c ../ui/doodle.c ../ui/shell.c ../ui/apps.c ../ui/tools.c ../ui/games.c ../ui/watch.c
        ../ui/sound.c ../ui/step.c ../ui/rng.c ../ui/power.c ../ui/profile.c ../ui/theme.c ../ui/phone.c
-       ../ui/mic.c ../ui/battery.c ../ui/charge.c ../ui/clock.c ${THEME_FONTS})
+       ../ui/mic.c ../ui/battery.c ../ui/charge.c ../ui/clock.c ../ui/slide.c ${THEME_FONTS})
 
 if(EMSCRIPTEN)
     # emcmake cmake -S sim -B build-web && cmake --build build-web  ->  sim/web/cyberfob.js + cyberfob.wasm

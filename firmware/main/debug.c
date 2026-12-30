@@ -10,6 +10,7 @@
 #include "driver/usb_serial_jtag.h"
 #include "esp_app_desc.h"
 #include "esp_task_wdt.h"
+#include "esp_system.h"
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
@@ -139,6 +140,7 @@ static void command(char *line)
         config(); return;
     }
     if (!strcmp(c, "clock")) { clock_dump(put); return; }
+    if (!strcmp(c, "restart")) esp_restart();
     if (!strcmp(c, "perf")) { perf_dump(put); return; }
     if (!strcmp(c, "touch")) { touch_fake(a1, a2, n > 2); return; }
     if (!strcmp(c, "nap") && n > 1) { usb_nap(a1); return; }

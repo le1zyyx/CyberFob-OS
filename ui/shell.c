@@ -6,6 +6,7 @@
 #include "theme.h"
 #include "imu.h"
 #include "power.h"
+#include "slide.h"
 #include "sound.h"
 #include "step.h"
 #include "watch.h"
@@ -588,19 +589,20 @@ static void restyle_menu(void)
     shell_set_menu_style(th->menu);
 }
 
-/* load a screen: the terminal scans it in top-down, the other themes slide or fade */
-static void go(lv_obj_t *scr, lv_screen_load_anim_t anim, uint32_t ms, bool delete_old)
+/* load a screen: the terminal scans it in top-down, in the other themes it comes up, and going back it slides down */
+#define SLIDE_MS 220
+static void go(lv_obj_t *scr, bool open, bool delete_old)
 {
-    if (!TH_TERMINAL) { lv_screen_load_anim(scr, anim, ms, 0, delete_old); return; }
+    if (!TH_TERMINAL) { slide_screen(scr, open, SLIDE_MS, delete_old); return; }
     lv_obj_t *old = lv_screen_active();
     th_wipe(scr, lv_color_to_u32(lv_obj_get_style_bg_color(scr, 0)) & 0xFFFFFF);
     if (delete_old && old != scr) lv_obj_delete_async(old);
 }
 
-static void show_menu(lv_screen_load_anim_t anim, bool drop_old)
+static void show_menu(bool drop_old)
 {
     layout();
-    go(sh.menu_scr, anim, 250, drop_old);
+    go(sh.menu_scr, true, drop_old);
 }
 
 /* ---------- apps ---------- */
@@ -643,7 +645,7 @@ static void open_app(int i)
         bool had = sh.open >= 0;
         close_app(); /* opened from an app: it must not stay behind as the previous screen */
         group_enter(apps[i].id, 0);
-        if (lv_screen_active() != sh.menu_scr) show_menu(LV_SCREEN_LOAD_ANIM_FADE_IN, had);
+        if (lv_screen_active() != sh.menu_scr) show_menu(had);
         return;
     }
     lv_obj_t *old = sh.open >= 0 ? sh.app_scr : NULL; /* jumping from one app straight into another */
@@ -673,12 +675,11 @@ static void open_app(int i)
         lv_obj_move_foreground(x);
     }
     if (TH_TERMINAL) { /* the hints say how back works */
-        go(sh.app_scr, LV_SCREEN_LOAD_ANIM_NONE, 0, false);
+        go(sh.app_scr, true, false);
         if (old) lv_obj_delete_async(old);
         return;
     }
-    if (apps[i].vertical) { lv_screen_load_anim(sh.app_scr, LV_SCREEN_LOAD_ANIM_FADE_IN, 200, 0, old != NULL); return; } /* no pull-down */
-    if (apps[i].group) { lv_screen_load_anim(sh.app_scr, LV_SCREEN_LOAD_ANIM_FADE_IN, 200, 0, old != NULL); return; } /* a button instead */
+    if (apps[i].vertical || apps[i].group) { go(sh.app_scr, true, old != NULL); return; } /* no pull-down, or a button instead */
     lv_obj_t *pill = lv_obj_create(sh.app_scr); /* "pull down to go back" handle */
     lv_obj_remove_style_all(pill);
     lv_obj_set_size(pill, 44, 5);
@@ -686,7 +687,7 @@ static void open_app(int i)
     lv_obj_set_style_bg_opa(pill, LV_OPA_50, 0);
     lv_obj_set_style_bg_color(pill, lv_color_hex(th->dim), 0);
     lv_obj_align(pill, LV_ALIGN_TOP_MID, 0, 14);
-    lv_screen_load_anim(sh.app_scr, LV_SCREEN_LOAD_ANIM_FADE_IN, 200, 0, old != NULL); /* the replaced app goes after */
+    go(sh.app_scr, true, old != NULL);
 }
 
 static void back_to_menu(void)
@@ -702,7 +703,7 @@ static void back_to_menu(void)
         group_enter(group, i - lo);
     }
     layout();
-    go(sh.menu_scr, LV_SCREEN_LOAD_ANIM_MOVE_BOTTOM, 250, true); /* the app's screen goes when the slide is done */
+    go(sh.menu_scr, false, true);
 }
 
 /* ---------- navigation ---------- */
@@ -761,14 +762,14 @@ void shell_home(void)
     if (sh.group) group_leave();
     bool app = sh.open >= 0;
     close_app();
-    go(sh.watch_scr, LV_SCREEN_LOAD_ANIM_MOVE_BOTTOM, 250, app);
+    go(sh.watch_scr, false, app);
 }
 
 void shell_menu(void)
 {
     if (sh.open >= 0) { back_to_menu(); return; }
     power_wake();
-    show_menu(LV_SCREEN_LOAD_ANIM_FADE_IN, false);
+    show_menu(false);
 }
 
 /* Top (PWR): watch -> launcher -> the focused app. Bottom (BOOT): the same on the watch,
@@ -782,7 +783,7 @@ void shell_button(int id)
     if (phone_button(id)) return;
     lv_obj_t *now = lv_screen_active();
     if (now == sh.watch_scr) {
-        show_menu(LV_SCREEN_LOAD_ANIM_FADE_IN, false);
+        show_menu(false);
     } else if (now == sh.menu_scr) {
         if (id == FOB_BTN_PWR) open_app(sh.style == MENU_HONEYCOMB ? hex_focus() : sh.style == MENU_LIST ? sh.lo + list_middle() : car_middle());
         else if (sh.group) group_leave();

@@ -13,6 +13,7 @@
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "esp_pm.h"
+#include "driver/usb_serial_jtag.h"
 #include "hal/usb_serial_jtag_ll.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -27,6 +28,7 @@
 #include "clock.h"
 #include "charge.h"
 #include "shell.h"
+#include "slide.h"
 #include "theme.h"
 #include "phone.h"
 #include "profile.h"
@@ -52,14 +54,23 @@ static void theme_load(void)
     nvs_close(h);
 }
 
-/* what notifications may show (phone.h PHONE_PRIV_*): kept in NVS when it changes, read back at boot */
-static void privacy_save(int mode)
+/* Writing flash stops both cores, so nothing is written on the spot: the sensors task does it, not under ui_lock, when no
+   finger is down and nothing moves (or 10 s later at the latest). */
+enum { KEEP_SETTINGS = 1, KEEP_PROFILE = 2, KEEP_WEATHER = 4 };
+static portMUX_TYPE keep_mux = portMUX_INITIALIZER_UNLOCKED;
+static int keep_what;
+static int64_t keep_since, keep_at;
+static void keep_later(int what)
 {
-    nvs_handle_t h;
-    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
-    if (nvs_set_i8(h, "privacy", (int8_t)mode) == ESP_OK) nvs_commit(h);
-    nvs_close(h);
+    int64_t now = esp_timer_get_time();
+    portENTER_CRITICAL(&keep_mux);
+    if (!keep_what) keep_since = now;
+    keep_what |= what, keep_at = now + 1000000;
+    portEXIT_CRITICAL(&keep_mux);
 }
+void settings_save(void) { keep_later(KEEP_SETTINGS); }
+static void profile_save(void) { keep_later(KEEP_PROFILE); }
+static void privacy_save(int mode) { (void)mode; keep_later(KEEP_SETTINGS); }
 
 static void privacy_load(void)
 {
@@ -79,64 +90,71 @@ int settings_brightness(void) { return bright; }
 static void panel_kick(void);
 void settings_bright(int pct) { bright = pct < 10 ? 10 : pct > 100 ? 100 : pct, bright_changed = true, panel_kick(); }
 
-void settings_save(void)
+typedef struct { int16_t temp, code, hum, wind, ht[4], hc[4], hn; } weather_nvs_t;
+static weather_nvs_t weather;
+
+static void keep_now(void)
 {
+    portENTER_CRITICAL(&keep_mux);
+    int what = keep_what;
+    keep_what = 0;
+    portEXIT_CRITICAL(&keep_mux);
     nvs_handle_t h;
-    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
-    nvs_set_u8(h, "bright", (uint8_t)bright);
-    nvs_set_i8(h, "privacy", (int8_t)phone_privacy());
-    nvs_set_i8(h, "face", (int8_t)shell_face());
-    nvs_set_i16(h, "timeout", (int16_t)shell_timeout());
-    nvs_set_u8(h, "mute", shell_muted());
-    nvs_set_u8(h, "vol", (uint8_t)(sound_level() * 100 + 0.5f));
+    if (!what || nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
     int ah, am;
     bool aon;
+    profile_t *pr = what & KEEP_PROFILE ? malloc(sizeof *pr) : NULL;
+    ui_lock();
+    int privacy = phone_privacy(), face = shell_face(), timeout = shell_timeout(), mute = shell_muted(), theme = theme_index();
+    int light = bright, steps = step_count(), best = step_best(), day = step_day_key();
+    float vol = sound_level();
+    weather_nvs_t w = weather;
     tool_alarm_get(&ah, &am, &aon);
-    nvs_set_i8(h, "alh", (int8_t)ah), nvs_set_i8(h, "alm", (int8_t)am), nvs_set_u8(h, "alon", aon);
-    nvs_set_i32(h, "steps", step_count());
-    nvs_set_i16(h, "goal", (int16_t)10000);
-    nvs_set_i16(h, "best", (int16_t)step_best());
-    nvs_set_i32(h, "day", step_day_key());
-    nvs_set_i64(h, "epoch", clock_now());
+    if (pr) *pr = profile;
+    ui_unlock();
+    if (what & KEEP_SETTINGS) {
+        nvs_set_u8(h, "bright", (uint8_t)light);
+        nvs_set_i8(h, "privacy", (int8_t)privacy);
+        nvs_set_i8(h, "face", (int8_t)face);
+        nvs_set_i8(h, "theme", (int8_t)theme);
+        nvs_set_i16(h, "timeout", (int16_t)timeout);
+        nvs_set_u8(h, "mute", (uint8_t)mute);
+        nvs_set_u8(h, "vol", (uint8_t)(vol * 100 + 0.5f));
+        nvs_set_i8(h, "alh", (int8_t)ah), nvs_set_i8(h, "alm", (int8_t)am), nvs_set_u8(h, "alon", aon);
+        nvs_set_i32(h, "steps", steps);
+        nvs_set_i16(h, "goal", (int16_t)10000);
+        nvs_set_i16(h, "best", (int16_t)best);
+        nvs_set_i32(h, "day", day);
+        nvs_set_i64(h, "epoch", clock_now());
+    }
+    if (pr) nvs_set_blob(h, "profile", pr, sizeof *pr);
+    if (what & KEEP_WEATHER) nvs_set_blob(h, "weather", &w, sizeof w);
     nvs_commit(h);
     nvs_close(h);
-}
-
-static void profile_save(void)
-{
-    nvs_handle_t h;
-    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
-    if (nvs_set_blob(h, "profile", &profile, sizeof profile) == ESP_OK) nvs_commit(h);
-    nvs_close(h);
-}
-
-typedef struct { int16_t temp, code, hum, wind, ht[4], hc[4], hn; } weather_nvs_t;
-
-static void weather_save(int temp,int code,int hum,int wind,const int*nt,const int*nc,int n)
-{
-    weather_nvs_t w = {0};
-    w.temp=temp; w.code=code; w.hum=hum; w.wind=wind; w.hn = n>4?4:n;
-    for(int i=0;i<w.hn;i++){ w.ht[i]=nt?nt[i]:0; w.hc[i]=nc?nc[i]:0; }
-    nvs_handle_t h; if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
-    nvs_set_blob(h, "weather", &w, sizeof w); nvs_commit(h); nvs_close(h);
+    free(pr);
 }
 
 static void weather_load(void)
 {
-    weather_nvs_t w; size_t n=sizeof w; nvs_handle_t h;
+    weather_nvs_t w;
+    size_t n = sizeof w;
+    nvs_handle_t h;
     if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return;
     if (nvs_get_blob(h, "weather", &w, &n) == ESP_OK && n == sizeof w) {
-        int ht[4], hc[4]; int hn=w.hn<0?0:w.hn>4?4:w.hn;
-        for(int i=0;i<hn;i++){ ht[i]=w.ht[i]; hc[i]=w.hc[i]; }
-        tool_weather_set(w.temp,w.code,w.hum,w.wind,ht,hc,hn);
+        int ht[4], hc[4], hn = w.hn < 0 ? 0 : w.hn > 4 ? 4 : w.hn;
+        for (int i = 0; i < hn; i++) ht[i] = w.ht[i], hc[i] = w.hc[i];
+        tool_weather_set(w.temp, w.code, w.hum, w.wind, ht, hc, hn);
+        weather = w;
     }
     nvs_close(h);
 }
 
-void settings_set_weather(int temp,int code,int hum,int wind,const int*nt,const int*nc,int n)
+void settings_set_weather(int temp, int code, int hum, int wind, const int *nt, const int *nc, int n)
 {
-    tool_weather_set(temp,code,hum,wind,nt,nc,n);
-    weather_save(temp,code,hum,wind,nt,nc,n);
+    tool_weather_set(temp, code, hum, wind, nt, nc, n);
+    weather = (weather_nvs_t){.temp = temp, .code = code, .hum = hum, .wind = wind, .hn = n > 4 ? 4 : n};
+    for (int i = 0; i < weather.hn; i++) weather.ht[i] = nt ? nt[i] : 0, weather.hc[i] = nc ? nc[i] : 0;
+    keep_later(KEEP_WEATHER);
 }
 
 void clock_save(int64_t utc)
@@ -188,12 +206,9 @@ static void clock_show(void)
 
 static void theme_keep(void)
 {
-    int v = theme_index();
-    if (v == theme_saved) return;
-    nvs_handle_t h;
-    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
-    if (nvs_set_i8(h, "theme", (int8_t)v) == ESP_OK) nvs_commit(h), theme_saved = v;
-    nvs_close(h);
+    if (theme_index() == theme_saved) return;
+    theme_saved = theme_index();
+    keep_later(KEEP_SETTINGS);
 }
 
 /* QMI8658 accelerometer. ponytail: register setup from the datasheet, untested until the board arrives */
@@ -224,6 +239,7 @@ static void nap(uint32_t lit_ms, uint32_t dark_ms)
     vTaskDelay(step - xTaskGetTickCount() % step);
 }
 static struct { int frames, refreshes; float refresh_sum, refresh_max, render_sum; int64_t since; } perf;
+static struct { int x, y; bool down, tap; } touch; /* tap: went down since LVGL last looked */
 static float refr_worst; /* the slowest refresh since the last status line, ms */
 static const char *refr_worst_on = ""; /* the screen it was on */
 
@@ -304,7 +320,7 @@ static void pmu_set(uint8_t reg, uint8_t v)
 static bool pmu_init(i2c_master_bus_handle_t bus)
 {
     i2c_device_config_t cfg = {.dev_addr_length = I2C_ADDR_BIT_LEN_7, .device_address = 0x34, .scl_speed_hz = 400000};
-    if (i2c_master_bus_add_device(bus, &cfg, &pmu) != ESP_OK) return false;
+    if (!pmu && i2c_master_bus_add_device(bus, &cfg, &pmu) != ESP_OK) return false;
     int g = pmu_get(AXP_GAUGE_CTRL), adc = pmu_get(AXP_ADC_CTRL), irq = pmu_get(AXP_IRQ_EN2);
     if (g < 0) return false;
     pmu_set(AXP_GAUGE_CTRL, (uint8_t)(g | 0x08));
@@ -459,6 +475,7 @@ static void switch_off(void)
     charge_empty(true);
     settings_save();
     ui_unlock();
+    keep_now();
     panel_want = 100, panel_kick();
     for (int i = 0; i < 20; i++) {
         vTaskDelay(pdMS_TO_TICKS(200));
@@ -515,6 +532,7 @@ static void sensors_task(void *arg)
         last = now;
         int boot = gpio_get_level(BOOT_GPIO);
         bool have_a = imu && qmi_read(a, g), pwr;
+        if (!power && now - last_bat > 3000000) last_bat = now, power = pmu_init(bsp_i2c_get_handle()); /* without it: no battery level, no top key */
         int ev = power ? pmu_events() : 0;
         pwr = ev & IRQ_KEY;
         if (ev & IRQ_USB) usb_moved = now; /* look often for a while: the charger takes a moment to start */
@@ -547,9 +565,10 @@ static void sensors_task(void *arg)
         ui_unlock();
         boot_prev = boot;
         if (quiet != ble_off) ble_off = quiet, ble_quiet(quiet);
+        if (keep_what && now > keep_at && ((!touch.down && !slide_moving()) || now > keep_since + 10000000)) keep_now();
         if (lit_held != (want > 0)) lit_held = want > 0, pm_lit(lit_held);
         if (want != panel_want) panel_want = want, panel_kick();
-        bool on_usb = bat.usb && now > nap_until;
+        bool on_usb = (bat.usb || usb_serial_jtag_is_connected()) && now > nap_until;
         if (nap_until && now > nap_until) nap_until = 0, usb_serial_jtag_ll_phy_enable_pad(true);
         if (on_usb != usb_held) {
             usb_held = on_usb;
@@ -698,6 +717,9 @@ static const uint16_t *frame;
 static uint16_t *fb; /* the whole screen as LVGL drew it */
 static volatile bool frame_ready;
 static lv_display_t *disp_flushing;
+static portMUX_TYPE slide_mux = portMUX_INITIALIZER_UNLOCKED;
+static slide_frame_t slide_next; /* the newest frame of a motion; one that comes too early replaces the one before */
+static volatile bool slide_ready, slide_busy;
 /* stream_rows_per_ms must stay well above the scan's ~28 rows/ms */
 
 void ui_lock(void) { xSemaphoreTakeRecursive(ui_mutex, portMAX_DELAY); }
@@ -746,17 +768,19 @@ static void panel_kick(void) { if (stream_req) xSemaphoreGive(stream_req); }
 /* One address window for the rows, then the pixels in chunks: copied from the PSRAM frame into one internal
    buffer while the other goes out by DMA (RAMWR, then "memory write continue"). No allocation per frame: the SPI
    driver's own bounce buffers came from the little internal RAM left with BLE on and slowed the stream. */
-static void rows_out(int y1, int y2, const uint16_t *src)
+static void rows_out(int y1, int y2, const uint16_t *src, const slide_frame_t *slide)
 {
     const int x1 = 6, x2 = LCD_W - 1 + 6; /* the panel's column offset, as the BSP sets it */
     uint8_t ca[4] = {x1 >> 8, x1 & 0xFF, x2 >> 8, x2 & 0xFF}, ra[4] = {y1 >> 8, y1 & 0xFF, y2 >> 8, y2 & 0xFF};
     esp_lcd_panel_io_tx_param(lcd_io, 0x02 << 24 | 0x2A << 8, ca, 4);
     esp_lcd_panel_io_tx_param(lcd_io, 0x02 << 24 | 0x2B << 8, ra, 4);
-    size_t total = (size_t)(y2 - y1 + 1) * LCD_W * 2, off = 0;
+    const size_t row = LCD_W * 2, chunk = slide ? LCD_CHUNK / row * row : LCD_CHUNK;
+    size_t total = (size_t)(y2 - y1 + 1) * row, off = 0;
     for (int n = 0; off < total; n ^= 1) {
-        size_t len = total - off < LCD_CHUNK ? total - off : LCD_CHUNK;
+        size_t len = total - off < chunk ? total - off : chunk;
         if (xSemaphoreTake(chunk_free, pdMS_TO_TICKS(100)) != pdTRUE) break; /* a lost frame beats a frozen screen */
-        memcpy(chunk_buf[n], (const uint8_t *)src + off, len);
+        if (slide) slide_rows(slide, y1 + (int)(off / row), (int)(len / row), (uint16_t *)chunk_buf[n]);
+        else memcpy(chunk_buf[n], (const uint8_t *)src + off, len);
         esp_lcd_panel_io_tx_color(lcd_io, 0x32 << 24 | (off ? 0x3C : 0x2C) << 8, chunk_buf[n], len);
         off += len;
     }
@@ -776,7 +800,7 @@ static void panel_power(bool on)
     if (on) {
         esp_lcd_panel_io_tx_param(lcd_io, 0x02 << 24 | LCD_CMD_SLPOUT << 8, NULL, 0);
         vTaskDelay(pdMS_TO_TICKS(PANEL_SETTLE_MS));
-        rows_out(0, LCD_H - 1, fb); /* nothing was sent while it slept */
+        rows_out(0, LCD_H - 1, fb, NULL); /* nothing was sent while it slept */
         esp_lcd_panel_disp_on_off(lcd_panel, true);
     } else {
         brightness(0);
@@ -784,6 +808,41 @@ static void panel_power(bool on)
         esp_lcd_panel_io_tx_param(lcd_io, 0x02 << 24 | LCD_CMD_SLPIN << 8, NULL, 0);
     }
     changed = esp_timer_get_time();
+}
+
+static int64_t blanking(void) /* waits for it, returns when it came */
+{
+    int64_t t0 = esp_timer_get_time();
+    xSemaphoreTake(te_sem, 0);                 /* an old pulse does not count */
+    xSemaphoreTake(te_sem, pdMS_TO_TICKS(25)); /* go on regardless if TE ever stops */
+    int64_t t1 = esp_timer_get_time();
+    te_wait_ms += ((t1 - t0) / 1000.0f - te_wait_ms) * 0.1f;
+    return t1;
+}
+
+static void slide_out(void)
+{
+    while (slide_ready) {
+        blanking();
+        portENTER_CRITICAL(&slide_mux);
+        slide_frame_t f = slide_next;
+        bool go = slide_ready;
+        slide_busy = go, slide_ready = false;
+        portEXIT_CRITICAL(&slide_mux);
+        if (!go) break;
+        if (panel_lit) rows_out(0, LCD_H - 1, NULL, &f), frames_sent++, perf.frames++;
+        slide_busy = false;
+    }
+}
+
+static void slide_show(const slide_frame_t *f)
+{
+    portENTER_CRITICAL(&slide_mux);
+    if (f) slide_next = *f;
+    slide_ready = f != NULL;
+    portEXIT_CRITICAL(&slide_mux);
+    if (f) panel_kick();
+    else while (slide_busy) vTaskDelay(1);
 }
 
 static void panel_task(void *arg)
@@ -798,26 +857,23 @@ static void panel_task(void *arg)
             if (panel_lit) brightness(bright * panel_lit / 100);
             ESP_LOGI(TAG, "screen %s", !panel_lit ? "off" : panel_lit < 100 ? "dimmed" : "on");
         }
-        if (!frame_ready) continue;
+        if (!frame_ready) { slide_out(); continue; }
         frame_ready = false;
         if (!panel_lit) { /* asleep: the frame stays in fb and goes out on waking */
             lv_display_flush_ready(disp_flushing);
             xSemaphoreGive(flushed);
             continue;
         }
-        int64_t t0 = esp_timer_get_time();
-        xSemaphoreTake(te_sem, 0);                 /* an old pulse does not count */
-        xSemaphoreTake(te_sem, pdMS_TO_TICKS(25)); /* go on regardless if TE ever stops */
-        int64_t t1 = esp_timer_get_time();
+        int64_t t1 = blanking();
         lv_area_t r = box;
         frames_sent++, perf.frames++;
-        rows_out(r.y1, r.y2, frame + r.y1 * LCD_W);
+        rows_out(r.y1, r.y2, frame + r.y1 * LCD_W, NULL);
         int64_t t2 = esp_timer_get_time();
         lv_display_flush_ready(disp_flushing);
         xSemaphoreGive(flushed);
-        te_wait_ms += ((t1 - t0) / 1000.0f - te_wait_ms) * 0.1f;
         if (t2 > t1) stream_rows_per_ms += ((r.y2 - r.y1 + 1) * 1000.0f / (t2 - t1) - stream_rows_per_ms) * 0.1f;
         if (t2 > t1) stream_mb_s += ((float)LCD_W * (r.y2 - r.y1 + 1) * 2 / (t2 - t1) - stream_mb_s) * 0.1f;
+        slide_out();
     }
 }
 
@@ -845,37 +901,73 @@ void perf_dump(void (*out)(const char *)) /* since the last call */
     out(b);
 }
 
+/* The touch chip pulls its line low when it has news: a task of its own reads it then, so a slow or failed read never
+   holds up the drawing, and a quick tap is not lost while a frame is being drawn. */
+static TaskHandle_t touch_task_h, lvgl_task_h;
+static portMUX_TYPE touch_mux = portMUX_INITIALIZER_UNLOCKED;
+static volatile uint32_t touch_irqs;
+
+static void IRAM_ATTR touch_isr(esp_lcd_touch_handle_t tp)
+{
+    (void)tp;
+    BaseType_t woken = pdFALSE;
+    touch_irqs++;
+    vTaskNotifyGiveFromISR(touch_task_h, &woken);
+    if (woken) portYIELD_FROM_ISR();
+}
+
+static void touch_task(void *arg)
+{
+    for (;;) {
+        /* the line only tells of news: keep asking while a finger is down, and now and then in case one is missed */
+        if (!panel_want) nap(0, 50);
+        else ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(touch.down || !touch_irqs ? 16 : 60));
+        esp_lcd_touch_point_data_t p;
+        uint8_t n = 0;
+        esp_lcd_touch_read_data(lcd_touch);
+        esp_lcd_touch_get_data(lcd_touch, &p, &n, 1);
+        if (fake.on) p.x = fake.x, p.y = fake.y, n = fake.down, fake.on = fake.down;
+        portENTER_CRITICAL(&touch_mux);
+        bool news = n ? !touch.down || touch.x != p.x || touch.y != p.y : touch.down;
+        if (n) touch.x = p.x, touch.y = p.y, touch.tap |= !touch.down;
+        touch.down = n > 0;
+        portEXIT_CRITICAL(&touch_mux);
+        if (news) xTaskNotifyGive(lvgl_task_h);
+    }
+}
+
 static void touch_read(lv_indev_t *indev, lv_indev_data_t *data)
 {
     (void)indev;
-    esp_lcd_touch_point_data_t p;
-    uint8_t n = 0;
-    esp_lcd_touch_read_data(lcd_touch);
-    esp_lcd_touch_get_data(lcd_touch, &p, &n, 1);
-    if (fake.on) p.x = fake.x, p.y = fake.y, n = fake.down, fake.on = fake.down;
+    portENTER_CRITICAL(&touch_mux);
+    data->point.x = touch.x, data->point.y = touch.y;
+    bool down = touch.down || touch.tap;
+    touch.tap = false;
+    portEXIT_CRITICAL(&touch_mux);
     static bool swallow;
-    if (n) {
+    if (down) {
         if (!power_display_on()) { power_wake(); swallow = true; }
         else power_touch();
     }
-    if (swallow) {
-        data->state = LV_INDEV_STATE_RELEASED;
-        if (!n) swallow = false; /* swallowed until the wake finger lifts */
-        return;
-    }
-    if (n) data->point.x = p.x, data->point.y = p.y;
-    data->state = n ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
+    if (swallow && !down) swallow = false; /* swallowed until the wake finger lifts */
+    data->state = down && !swallow ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
 }
 
 static uint32_t tick_ms(void) { return (uint32_t)(esp_timer_get_time() / 1000); }
 
+static lv_indev_t *finger;
 static void lvgl_task(void *arg)
 {
     for (;;) {
         ui_lock();
         uint32_t wait = lv_timer_handler();
         ui_unlock();
-        nap(wait < 1 ? 1 : wait > 10 ? 10 : wait, 50); /* dark, only the touch and the alarms matter */
+        wait = pdMS_TO_TICKS(wait < 1 ? 1 : wait > 10 ? 10 : wait);
+        if (!panel_want) wait = pdMS_TO_TICKS(50) - xTaskGetTickCount() % pdMS_TO_TICKS(50); /* dark: see nap() */
+        if (!ulTaskNotifyTake(pdTRUE, wait)) continue;
+        ui_lock();
+        lv_indev_read(finger); /* the finger moved: do not wait for LVGL's next look */
+        ui_unlock();
     }
 }
 
@@ -931,7 +1023,7 @@ static lv_display_t *display_start(void)
 
     bsp_display_cfg_t tcfg = {.touch_flags = {.swap_xy = 0, .mirror_x = 1, .mirror_y = 1}};
     ESP_ERROR_CHECK(bsp_touch_new(&tcfg, &lcd_touch));
-    lv_indev_t *indev = lv_indev_create();
+    lv_indev_t *indev = finger = lv_indev_create();
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(indev, touch_read);
     lv_indev_set_scroll_throw(indev, 35);
@@ -978,6 +1070,7 @@ void app_main(void)
     lv_display_add_event_cb(disp, refr_cb, LV_EVENT_REFR_START, NULL);
     lv_display_add_event_cb(disp, refr_cb, LV_EVENT_REFR_READY, NULL);
     lv_display_add_event_cb(disp, refr_cb, LV_EVENT_RENDER_START, NULL);
+    slide_on_show(slide_show);
     shell_create();
     settings_load(); /* the saved face, timeout, volume, alarm and steps go in after the UI exists */
     weather_load();
@@ -987,7 +1080,9 @@ void app_main(void)
     tools_on_settings_save(settings_save);
     clock_show();
     ui_unlock();
-    xTaskCreatePinnedToCore(lvgl_task, "lvgl", 8192, NULL, 6, NULL, 0); /* core 0 */
+    xTaskCreatePinnedToCore(lvgl_task, "lvgl", 8192, NULL, 6, &lvgl_task_h, 0); /* core 0 */
+    xTaskCreatePinnedToCore(touch_task, "touch", 3072, NULL, 7, &touch_task_h, 0);
+    esp_lcd_touch_register_interrupt_callback(lcd_touch, touch_isr);
 
     sound_init(AUDIO_RATE);
     xTaskCreate(sensors_task, "sensors", 5120, NULL, 5, NULL);

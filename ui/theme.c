@@ -118,6 +118,15 @@ void th_fit(lv_obj_t *label, int width)
 }
 
 /* primary: filled with the accent (Apple: a tinted glass capsule); secondary: outlined */
+/* under the finger it lights up at once */
+void th_press(lv_obj_t *o, uint32_t fill)
+{
+    lv_obj_set_style_bg_color(o, lv_color_mix(lv_color_white(), lv_color_hex(fill), LV_OPA_30), LV_STATE_PRESSED);
+    static const lv_style_prop_t none[] = {LV_STYLE_PROP_INV};
+    static const lv_style_transition_dsc_t at_once = {.props = none}; /* instead of LVGL's 80 ms fade */
+    lv_obj_set_style_transition(o, &at_once, LV_STATE_PRESSED);
+}
+
 lv_obj_t *th_button(lv_obj_t *parent, const char *text, bool primary, lv_event_cb_t cb)
 {
     lv_obj_t *b = lv_button_create(parent);
@@ -129,6 +138,7 @@ lv_obj_t *th_button(lv_obj_t *parent, const char *text, bool primary, lv_event_c
     uint32_t fill = th == &themes[TH_APPLE] ? (primary ? th->good : th->panel) : primary ? th->accent : 0x141414;
     lv_obj_set_style_bg_color(b, lv_color_hex(fill), 0);
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
+    th_press(b, fill);
     if (!primary) {
         lv_obj_set_style_border_width(b, 2, 0);
         lv_obj_set_style_border_color(b, lv_color_hex(th->faint), 0);

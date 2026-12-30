@@ -34,6 +34,7 @@
 #include "src/misc/lv_text_private.h"
 #include "power.h"
 #include "shell.h"
+#include "slide.h"
 #include "sound.h"
 #include "step.h"
 #include "theme.h"
@@ -47,7 +48,13 @@
 
 #define S 466
 
-static uint16_t fb[S * S];
+static uint16_t fb[S * S], moving[S * S];
+static bool in_motion;
+static int motion_frames;
+static void show_slide(const slide_frame_t *f) /* the panel task's part on the device */
+{
+    if ((in_motion = f != NULL)) slide_rows(f, 0, S, moving), motion_frames++;
+}
 static uint8_t rgb[S * S * 3];
 static struct { bool down; int x, y; } ptr;
 static float acc[3] = {0, 1, 0};
@@ -99,11 +106,12 @@ static void read_cb(lv_indev_t *i, lv_indev_data_t *d)
 
 static void to_rgb(void)
 {
+    const uint16_t *glass = in_motion ? moving : fb;
     for (int y = 0; y < S; y++)
         for (int x = 0; x < S; x++) {
             float dx = x + 0.5f - S / 2.0f, dy = y + 0.5f - S / 2.0f;
             float in = power_display_on() ? fminf(fmaxf(S / 2.0f - sqrtf(dx * dx + dy * dy) + 0.5f, 0), 1) : 0;
-            uint16_t c = (uint16_t)(fb[y * S + x] << 8 | fb[y * S + x] >> 8);
+            uint16_t c = (uint16_t)(glass[y * S + x] << 8 | glass[y * S + x] >> 8);
             float r = ((c >> 11) & 31) * 255 / 31, g = ((c >> 5) & 63) * 255 / 63, b = (c & 31) * 255 / 31;
             uint8_t *o = &rgb[(y * S + x) * 3];
             o[0] = (uint8_t)(r * in + 42 * (1 - in));
@@ -256,6 +264,7 @@ int main(int argc, char **argv)
     lv_indev_t *indev = lv_indev_create();
     lv_indev_set_type(indev, LV_INDEV_TYPE_POINTER);
     lv_indev_set_read_cb(indev, read_cb);
+    slide_on_show(show_slide);
     shell_create();
     fake_phone_init();
     shell_battery(82, false);

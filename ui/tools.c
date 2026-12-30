@@ -103,6 +103,7 @@ void tool_pass_open(lv_obj_t *scr)
     lv_obj_set_style_bg_color(pw.m1, lv_color_hex(0x141414), 0);
     lv_obj_set_style_border_width(pw.m1, 1, 0);
     lv_obj_set_style_border_color(pw.m1, lv_color_hex(0x2A2A2A), 0);
+    th_press(pw.m1, 0x141414);
     lv_obj_add_event_cb(pw.m1, pw_toggle, LV_EVENT_CLICKED, (void *)(intptr_t)1);
     { lv_obj_t *l = th_text(pw.m1, th->small, th->text, "Digits"); lv_obj_center(l); }
 
@@ -114,6 +115,7 @@ void tool_pass_open(lv_obj_t *scr)
     lv_obj_set_style_bg_color(pw.m2, lv_color_hex(0x141414), 0);
     lv_obj_set_style_border_width(pw.m2, 1, 0);
     lv_obj_set_style_border_color(pw.m2, lv_color_hex(th->accent), 0);
+    th_press(pw.m2, 0x141414);
     lv_obj_add_event_cb(pw.m2, pw_toggle, LV_EVENT_CLICKED, (void *)(intptr_t)0);
     { lv_obj_t *l = th_text(pw.m2, th->small, th->text, "Letters"); lv_obj_center(l); }
 
@@ -828,6 +830,7 @@ static lv_obj_t *ca_key(lv_obj_t *scr, int x, int y, int w, int h, const char *t
     lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
     lv_obj_set_style_shadow_width(b, 0, 0);
     lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
+    th_press(b, fill);
     lv_obj_add_event_cb(b, ca_btn_cb, LV_EVENT_CLICKED, (void *)key);
     lv_obj_t *l = lv_label_create(b);
     lv_label_set_text(l, txt);

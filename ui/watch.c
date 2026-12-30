@@ -2,6 +2,7 @@
 #include "battery.h"
 #include "power.h"
 #include "shell.h"
+#include "slide.h"
 #include "theme.h"
 #include <math.h>
 #include <stdio.h>
@@ -98,7 +99,7 @@ static void build_matrix(lv_obj_t *t)
     w.mx_canvas = lv_canvas_create(t);
     lv_obj_set_size(w.mx_canvas, SCR, SCR);
     lv_obj_center(w.mx_canvas);
-    w.mx_buf = lv_draw_buf_create(SCR, SCR, LV_COLOR_FORMAT_RGB565, 0);
+    w.mx_buf = lv_draw_buf_create(SCR, SCR, lv_display_get_color_format(NULL), 0);
     LV_ASSERT_MALLOC(w.mx_buf);
     lv_canvas_set_draw_buf(w.mx_canvas, w.mx_buf);
     rain_reset();
@@ -212,6 +213,7 @@ static void build_faces(void)
     build_minimal(w.tile[3]);
     build_sport(w.tile[4]);
     for (int i = 0; i < FACES; i++) {
+        th_screen(w.tile[i]); /* a page has its own background: it moves as a picture */
         lv_obj_remove_flag(w.tile[i], LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_set_scrollbar_mode(w.tile[i], LV_SCROLLBAR_MODE_OFF);
         lv_obj_add_flag(w.tile[i], LV_OBJ_FLAG_CLICKABLE);
@@ -236,6 +238,7 @@ void watch_create(lv_obj_t *scr)
     lv_obj_set_scrollbar_mode(w.tv, LV_SCROLLBAR_MODE_OFF);
     lv_obj_add_event_cb(w.tv, on_tile, LV_EVENT_VALUE_CHANGED, NULL);
     build_faces();
+    slide_pages(w.tv, w.tile, FACES);
     w.last_sec = w.last_min = w.last_steps = w.last_power = -1, w.last_bat = -2; /* new labels: fill them all */
     lv_tileview_set_tile_by_index(w.tv, (uint32_t)w.face, 0, LV_ANIM_OFF);
     watch_update();
@@ -295,19 +298,27 @@ static void rain_cell(uint8_t *base, int stride, int x, int y, int wpx, int hpx,
     }
 }
 
+/* the canvas has the display's byte order, so drawing it is a plain copy */
+static uint16_t rain_px(uint16_t c)
+{
+    return w.mx_buf->header.cf == LV_COLOR_FORMAT_RGB565_SWAPPED ? (uint16_t)(c << 8 | c >> 8) : c;
+}
+
 static void rain_step(void)
 {
     if (!w.mx_buf || !w.mx_canvas) return;
     uint8_t *base = w.mx_buf->data;
     int stride = w.mx_buf->header.stride;
-    /* fade everything by half: the trails disappear */
+    /* fade by half: the trails disappear. Only the 8 px of each column that have drops, and black stays as it is */
     for (int y = 0; y < SCR; y++) {
         uint16_t *row = (uint16_t *)(base + (size_t)y * stride);
-        for (int x = 0; x < SCR; x++) row[x] = (uint16_t)((row[x] >> 1) & 0x7BEF);
+        for (int x0 = 3; x0 + 8 <= SCR; x0 += 14)
+            for (int x = x0; x < x0 + 8; x++)
+                if (row[x]) row[x] = rain_px((uint16_t)((rain_px(row[x]) >> 1) & 0x7BEF));
     }
-    uint16_t head = lv_color_to_u16(lv_color_hex(0xE8FFF2));
-    uint16_t body = lv_color_to_u16(lv_color_hex(0x39FF14));
-    uint16_t dim = lv_color_to_u16(lv_color_hex(0x0E7A2E));
+    uint16_t head = rain_px(lv_color_to_u16(lv_color_hex(0xE8FFF2)));
+    uint16_t body = rain_px(lv_color_to_u16(lv_color_hex(0x39FF14)));
+    uint16_t dim = rain_px(lv_color_to_u16(lv_color_hex(0x0E7A2E)));
     for (int i = 0; i < RAIN_COLS; i++) {
         drop_t *d = &rain.d[i];
         d->y += d->speed;
@@ -323,7 +334,7 @@ static void rain_step(void)
 static void tick(lv_timer_t *t)
 {
     (void)t;
-    if (!power_display_on() || lv_screen_active() != lv_obj_get_parent(w.tv)) return;
+    if (!power_display_on() || lv_screen_active() != lv_obj_get_parent(w.tv) || slide_moving()) return;
     lv_obj_t *a = lv_tileview_get_tile_active(w.tv);
     if (a == w.tile[2]) analog_tick();
     if (a == w.tile[1] && (++w.frame % 3) == 0) rain_step();
