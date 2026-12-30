@@ -3,10 +3,10 @@
 # image with the address it goes to, base64, so the page flashes it with nothing to install and from a local file too.
 # The parts go to their own addresses (not one merged image): NVS between them - the settings, steps, the phone's
 # bond - stays as it is.
-#   tools/release.sh            (needs ESP-IDF 5.5: . ~/esp/esp-idf/export.sh)
+#   tools/release.sh            (needs ESP-IDF 5.5 in ~/esp/esp-idf)
 set -e
 cd "$(dirname "$0")/.."
-source ~/esp/esp-idf/export.sh >/dev/null 2>&1 || true
+source tools/idf-env.sh || true
 (cd firmware && idf.py -B build-release build >/dev/null)
 python3 - <<'EOF'
 import base64, json, os, re, subprocess, time

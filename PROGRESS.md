@@ -1,0 +1,89 @@
+# Progress
+
+Work goes phase by phase. After each step: tick it here. After each phase: simulator checks, firmware build, commit, push, then a device test list.
+`[x]` done, `[ ]` to do. "Device" means that only a test on the real watch can confirm it.
+
+## Phase 0: Cleanup - done
+- [x] Remove unused apps (jiggler, macro pad, bezel wheel, compass, level, badge, style list) and old identifiers
+- [x] Advertise over Bluetooth as CyberFob
+- [x] Web panels: remove buttons and fields of removed apps
+- [x] ESP-IDF scripts work again after a system Python upgrade (`tools/idf-env.sh`)
+- [x] README lists only what exists
+- [ ] Device: pair the phone and the computer again (saved links to them were reset once)
+
+## Phase 1: Charging
+Facts: another cable does not help; 500 mAh lasts 30-60 min of light use at 60% brightness.
+- [ ] Get the battery CSV and the serial log from the device
+- [ ] AXP2101: charge current, voltage, termination, input limit, TS pin (register values checked against the datasheet)
+- [ ] Log charger state, TS and VBUS, so the reason for "not charging" is visible
+- [ ] Show charging on the watchface, in the menu and on a charging screen
+- [ ] Lift-to-wake: walking must not keep the screen on
+- [ ] Screen may sleep in timer, passwords, QR and idle games
+- [ ] Device: charge from low to full, then a battery log of a normal day
+
+## Phase 2: Bugs and English
+- [ ] Digits and symbols missing in the large fonts (calculator, timer, sliders, weather)
+- [ ] Calculator: C kills the display
+- [ ] Minesweeper: reveal stack overflow
+- [ ] Cyberpunk seconds frozen; theme change does not update the face; 00:00 after a theme change
+- [ ] Exit button covers titles and scores in all games
+- [ ] Alarm: rings only once a day after a change; leaves volume at 100%
+- [ ] Weather: no invented values before real data arrives
+- [ ] All UI and web panel text in simple English
+- [ ] Tests that catch each of these
+
+## Phase 3: Smoothness
+- [ ] Measure first: fps, render, TE wait, worst frame (serial log)
+- [ ] Buffers: render while the previous frame is sent
+- [ ] Partial redraws; cheaper screen transitions
+- [ ] Use the second core
+- [ ] Touch: interrupt driven, react on press, pressed states
+- [ ] No flash writes or slow I2C while the UI is locked; save after the finger lifts
+- [ ] Device: compare the same log before and after
+
+## Phase 4: Daily apps
+- [ ] Shared buttons, sliders, pickers and sizes
+- [ ] Passwords: length picker, symbols, remember options, hide after a while; no history
+- [ ] Calculator like Apple Watch: big keys, press feedback, repeated "="
+- [ ] Flashlight: full panel brightness, clear way to exit
+- [ ] Time tab: timer with a "time is up" screen, stopwatch with buttons, alarms with days, repeat and snooze
+- [ ] Screen and sound sliders
+- [ ] Settings: theme and face pickers with preview, Bluetooth page, notifications
+- [ ] Quick QR: check that phones read every code
+
+## Phase 5: Games
+- [ ] Shared: best scores, pause, restart, clear exit
+- [ ] 2048, Minesweeper, Blocks (drag, end of game), Snake (swipes), Simon, Flappy Orb (react on press)
+- [ ] Pong (start on touch), Tic-Tac-Toe, 4 in a Row (chip opponent, draw), Reaction Duel (turn-based), Yes/No, Magic 8-Ball
+
+## Phase 6: Bluetooth
+- [ ] Stay connected while the screen sleeps, with a slow connection interval
+- [ ] Debug service: only for paired devices
+- [ ] Remote: faster interval and gyro reads, smoothing, acceleration, touchpad mode
+- [ ] Camera and music with iPhone
+- [ ] "Play Sound on iPhone": the loudest alert iOS allows
+- [ ] Find the watch from the iPhone (idea: a reminder called "Find watch" makes it ring)
+- [ ] Device: iPhone 16 and MacBook Air M4
+
+## Phase 7: Faces and themes
+- [ ] Polish Matrix, Minimal, Sport and Ultra
+- [ ] Redesign Analog; merge or replace Cyberpunk and Slate; calmer Matrix theme
+- [ ] Merge themes that look alike
+- [ ] Decide on the honeycomb and carousel menus (they exist in `shell.c`, no theme uses them)
+
+## Phase 8: Weather
+- [ ] Wi-Fi setup from the phone: QR code, temporary network, page for the password
+- [ ] Kyiv weather from Open-Meteo, with its age on screen; Wi-Fi on only while loading
+- [ ] Time from the network
+
+## Phase 9: Final pass
+- [ ] Battery tuning from device logs: CPU speed, sensor and touch polling, sleep
+- [ ] Full regression, web simulator, new web flasher build, README screenshots
+
+## Later: only after the owner confirms
+- [ ] Type a generated password into a computer over Bluetooth
+- [ ] Offline 2FA codes
+- [ ] iPhone notifications that wake the screen
+- [ ] Quick settings panel: brightness, sound, flashlight, Bluetooth
+- [ ] Touchpad and presentation mode for the remote
+- [ ] Charging screen with a clock

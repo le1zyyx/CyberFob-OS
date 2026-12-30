@@ -13,14 +13,15 @@ Firmware for the Waveshare ESP32-S3-Touch-AMOLED-1.75C keychain device: round 46
 
 ## Features
 
-- **5 watchfaces:** Cyberpunk, Matrix, Analog, Minimal, Sport (horizontal swipe).
+- **5 watchfaces:** Cyberpunk, Matrix, Analog, Minimal, Sport (horizontal swipe), with date, battery and steps.
 - **8 color themes:** Silence, Instrument, Apple, Diagnostics, Ultra, Slate, Nothing, Matrix.
-- **Launcher:** numbered app list with inertia and center focus.
-- **Settings:** watchface, color theme, auto-sleep timeout (saved to NVS).
-- **Utilities:** calculator, flashlight, timer/stopwatch/alarm, PIN/password generator (4-20 chars), step counter (10,000 daily goal, auto midnight reset), noise meter, screen/volume control, remote/camera/music/find-iPhone over BLE, Quick QR, weather.
-- **BLE:** iPhone ANCS notifications and calls, media/camera control, computer HID remote, debug link.
+- **Tools:** calculator, flashlight, timer, stopwatch, alarm, password/PIN generator (4-20 characters, hardware random), noise meter, screen and sound, Quick QR.
+- **Phone and computer over BLE:** iPhone notifications and calls, music control, camera shutter, air-mouse remote.
+- **Weather:** shows what the web panel sends (Open-Meteo, Kyiv). The device has no Wi-Fi support yet.
 - **12 games:** 2048, Minesweeper, Blocks, Snake, Simon, Flappy Orb, Pong, Tic-Tac-Toe, 4 in a Row, Reaction Duel, Yes/No, Magic 8-Ball.
-- **Power:** idle dim/sleep on watchface, wake on button/lift/notification, active apps keep the screen on, light-sleep power management on firmware.
+- **Power:** dims and sleeps when idle, wakes on touch, button or lift, light sleep while the screen is off.
+
+The interface is in Russian for now; English is next. Status and plan: [PROGRESS.md](PROGRESS.md).
 
 ## Flashing
 
@@ -29,7 +30,7 @@ Open `docs/index.html` in Chrome/Edge (or run `CyberFob-Windows.bat` / `CyberFob
 Local build:
 
 ```bash
-source ~/esp/esp-idf/export.sh
+source tools/idf-env.sh   # ESP-IDF 5.5 in ~/esp/esp-idf
 cd firmware
 idf.py build
 idf.py -p /dev/cu.usbmodem* flash
@@ -45,7 +46,7 @@ Pack web flasher artifact:
 
 ```bash
 cmake -S sim -B build -G Ninja && cmake --build build
-python3 sim/check.py
+python3 sim/check.py        # needs Pillow
 ./build/fobsim --out out/frame.png --secs 1.5 --events "0.05:f4 0.3:oqr 0.6:p1"
 ```
 
