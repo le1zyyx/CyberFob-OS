@@ -11,7 +11,7 @@ Work goes phase by phase. After each step: tick it here. After each phase: simul
 - [x] README lists only what exists
 - [ ] Device: pair the phone and the computer again (saved links to them were reset once)
 
-## Phase 1: Charging
+## Phase 1: Charging - code done, waiting for the device test
 Facts from the device log (2026-12-30, 892 one-minute rows, old firmware):
 - Charging works: 33% to 94% in 2 h with the screen on, and it reaches 100%. The highest voltage seen is 4.10 V.
 - Asleep it drains too fast: 94% to 0% in 8.7 h with the screen lit for under 4 min. That is about 55 mA if the cell holds 500 mAh.
@@ -20,14 +20,16 @@ Facts from the device log (2026-12-30, 892 one-minute rows, old firmware):
 - The reported "30-60 min of use" is not in this log yet.
 
 - [x] Get the battery CSV and the serial log from the device
-- [ ] Find what keeps the chip awake with the screen off (`pm` command), then cut the sleep current
-- [ ] Shut down cleanly at a low battery voltage, with a warning before it
-- [ ] Battery percent: detect and correct a wrong gauge after a deep discharge
-- [ ] AXP2101: read the charge current, voltage and TS settings, change them only if they are wrong (check against the datasheet)
-- [ ] Log charger state, TS and VBUS
-- [ ] Show charging on the watchface, in the menu and on a charging screen
-- [ ] Lift-to-wake: walking must not keep the screen on
-- [ ] Screen may sleep in timer, passwords, QR and idle games
+- [x] Find what keeps the chip awake with the screen off: the microphone half of the I2S was never stopped, so the chip never slept. It is stopped now (`main.c`, `i2s_release`)
+- [x] Screen off: gyro off, panel in sleep mode, all tasks wake on one 50 ms grid, fewer flash writes and logs
+- [ ] Device: `pm` with the screen off shows both `i2s_driver` locks at 0 (the USB lock stays while a cable is in)
+- [x] Warnings at 15% and 5%; below 3.30 V for 10 s without USB: "Battery empty", save, switch off (`battery.c`, `charge.c`)
+- [x] Battery percent: the gauge is held within 10% of what the voltage says (curve from the device log)
+- [ ] AXP2101: read the charge current, voltage and TS settings with the new `pmu` command, change them only if they are wrong
+- [x] Log charger state, TS and VBUS (`pmu`, also at boot)
+- [x] Show charging on the watchface, in the menu and on a charging screen
+- [x] Lift-to-wake: a turn of the wrist wakes it, walking does not
+- [x] Screen may sleep in every app (60 s to 10 min without a touch)
 - [ ] Device: charge from low to full, then a battery log of a normal day
 
 ## Phase 2: Bugs and English

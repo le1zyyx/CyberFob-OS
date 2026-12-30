@@ -19,7 +19,7 @@ Firmware for the Waveshare ESP32-S3-Touch-AMOLED-1.75C keychain device: round 46
 - **Phone and computer over BLE:** iPhone notifications and calls, music control, camera shutter, air-mouse remote.
 - **Weather:** shows what the web panel sends (Open-Meteo, Kyiv). The device has no Wi-Fi support yet.
 - **12 games:** 2048, Minesweeper, Blocks, Snake, Simon, Flappy Orb, Pong, Tic-Tac-Toe, 4 in a Row, Reaction Duel, Yes/No, Magic 8-Ball.
-- **Power:** dims and sleeps when idle, wakes on touch, button or lift, light sleep while the screen is off.
+- **Power:** dims and sleeps when idle, wakes on touch, button or lift, light sleep while the screen is off. Shows charging, warns at 15% and 5%, and switches off before the battery is damaged.
 
 The interface is in Russian for now; English is next. Status and plan: [PROGRESS.md](PROGRESS.md).
 

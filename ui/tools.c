@@ -368,7 +368,6 @@ void tool_find_open(lv_obj_t *scr)
     lv_obj_align(h, LV_ALIGN_CENTER, 0, 182);
     fp.left = 0;
     fp_paint();
-    power_keep(PWR_APP, true);
 }
 
 void tool_find_close(void)

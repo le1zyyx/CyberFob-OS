@@ -4,6 +4,7 @@
 #include "bsp/touch.h"
 #include "driver/spi_master.h"
 #include "esp_lcd_co5300.h"
+#include "esp_lcd_panel_commands.h"
 #include "esp_lcd_panel_ops.h"
 #include "driver/gpio.h"
 #include "driver/i2c_master.h"
@@ -21,6 +22,8 @@
 #include <time.h>
 #include <sys/time.h>
 #include "board.h"
+#include "battery.h"
+#include "charge.h"
 #include "shell.h"
 #include "theme.h"
 #include "phone.h"
@@ -96,7 +99,8 @@ static void privacy_load(void)
 static int bright = 80; /* the panel's full brightness, % */
 static volatile bool bright_changed; /* the panel task applies it */
 int settings_brightness(void) { return bright; }
-void settings_bright(int pct) { bright = pct < 10 ? 10 : pct > 100 ? 100 : pct, bright_changed = true; }
+static void panel_kick(void);
+void settings_bright(int pct) { bright = pct < 10 ? 10 : pct > 100 ? 100 : pct, bright_changed = true, panel_kick(); }
 
 void settings_save(void)
 {
@@ -262,6 +266,13 @@ static int64_t render_start;
 static float render_ms; /* LVGL's own drawing, without waiting for the panel */ /* frames that reached the panel, for the status line */
 static float refr_ms; /* LVGL refresh time, see refr_cb */
 static volatile int panel_want = 100, panel_lit = 100; /* the screen: 0 off (asleep), 25 dimmed, 100; the panel task applies it */
+/* Wait between polls. Dark, every task wakes on the same grid, so the chip sleeps in one long stretch in between. */
+static void nap(uint32_t lit_ms, uint32_t dark_ms)
+{
+    if (panel_want) { vTaskDelay(pdMS_TO_TICKS(lit_ms)); return; }
+    TickType_t step = pdMS_TO_TICKS(dark_ms);
+    vTaskDelay(step - xTaskGetTickCount() % step);
+}
 static float refr_worst; /* the slowest refresh since the last status line, ms */
 static const char *refr_worst_on = ""; /* the screen it was on */
 
@@ -288,11 +299,13 @@ static bool qmi_init(i2c_master_bus_handle_t bus)
         i2c_master_transmit_receive(qmi, &reg, 1, &id, 1, 50);
         ESP_LOGI(TAG, "QMI8658 at 0x%02X, WHO_AM_I=0x%02X (expect 0x05)", addr, id);
         return qmi_write(QMI_CTRL1, 0x40) == ESP_OK && qmi_write(QMI_CTRL2, 0x16) == ESP_OK &&
-               qmi_write(QMI_CTRL3, 0x56) == ESP_OK && qmi_write(QMI_CTRL7, 0x03) == ESP_OK;
+               qmi_write(QMI_CTRL3, 0x56) == ESP_OK && qmi_write(QMI_CTRL7, 0x01) == ESP_OK;
     }
     ESP_LOGW(TAG, "QMI8658 not found at 0x6A/0x6B, running without motion");
     return false;
 }
+
+static void qmi_gyro(bool on) { qmi_write(QMI_CTRL7, on ? 0x03 : 0x01); }
 
 static bool qmi_read(float a[3], float g[3]) /* accel in g, gyro in deg/s, both in device axes (the gyro turns with the chip too) */
 {
@@ -306,10 +319,20 @@ static bool qmi_read(float a[3], float g[3]) /* accel in g, gyro in deg/s, both 
 
 /* ---------- AXP2101 power manager (0x34): battery gauge and the PWR key ---------- */
 #define AXP_STATUS1 0x00      /* bit 5 VBUS good, bit 3 battery present */
-#define AXP_STATUS2 0x01      /* bits 6..5: 01 charging */
+#define AXP_STATUS2 0x01      /* bits 6..5: 01 charging; bits 2..0: the charger's state, see CHG_STATE */
+#define AXP_COMMON 0x10       /* bit 0: switch everything off */
+#define AXP_INPUT_LIMIT 0x16
 #define AXP_GAUGE_CTRL 0x18   /* bit 3: fuel gauge on */
 #define AXP_ADC_CTRL 0x30     /* bit 0: battery voltage ADC on */
-#define AXP_IRQ_EN2 0x41      /* bit 3: PWR key short press */
+#define AXP_TS_CTRL 0x50      /* the battery's thermistor */
+#define AXP_PRECHARGE 0x61
+#define AXP_CHARGE_CUR 0x62
+#define AXP_CHARGE_END 0x63
+#define AXP_CHARGE_VOLT 0x64
+#define AXP_VOFF 0x24
+#define AXP_IRQ_EN2 0x41      /* what may raise a flag in AXP_IRQ_STATUS2 */
+#define IRQ_KEY 0x08          /* PWR key short press */
+#define IRQ_USB 0xC0          /* VBUS plugged in, pulled out */
 #define AXP_IRQ_STATUS2 0x49  /* same bit, write 1 to clear */
 #define AXP_BAT_PERCENT 0xA4
 #define AXP_VBAT_H 0x34       /* battery voltage, mV: 6 bits here, 8 in the next register */
@@ -335,22 +358,47 @@ static bool pmu_init(i2c_master_bus_handle_t bus)
     if (g < 0) return false;
     pmu_set(AXP_GAUGE_CTRL, (uint8_t)(g | 0x08));
     pmu_set(AXP_ADC_CTRL, (uint8_t)(adc | 0x01));
-    pmu_set(AXP_IRQ_EN2, (uint8_t)(irq | 0x08));
+    pmu_set(AXP_IRQ_EN2, (uint8_t)(irq | IRQ_KEY | IRQ_USB));
     pmu_set(AXP_IRQ_STATUS2, 0xFF); /* forget presses from before we started */
     return true;
 }
 
-static struct { int mv, pct; bool charging, usb; } bat = {.pct = -1};
+#define CHG_DONE 4
+static const char *const CHG_STATE[8] = {"trickle", "precharge", "constant current", "constant voltage", "done", "not charging", "?", "?"};
+static struct { int mv, pct, chg; bool charging, usb; } bat = {.pct = -1, .chg = 5}; /* pct: the chip's own gauge */
 
-static void pmu_battery(void)
+static void pmu_battery(float dt)
 {
     int s1 = pmu_get(AXP_STATUS1), s2 = pmu_get(AXP_STATUS2), pct = pmu_get(AXP_BAT_PERCENT);
     int vh = pmu_get(AXP_VBAT_H), vl = pmu_get(AXP_VBAT_H + 1);
-    if (s1 < 0) return;
-    bool present = s1 & 0x08, charging = s2 >= 0 && ((s2 >> 5) & 0x03) == 0x01;
-    bat.pct = present && pct >= 0 && pct <= 100 ? pct : -1, bat.charging = charging, bat.usb = s1 & 0x20;
-    bat.mv = present && vh >= 0 && vl >= 0 ? (vh & 0x3F) << 8 | vl : 0;
-    shell_battery(bat.pct, charging);
+    if (s1 < 0 || s2 < 0 || vh < 0 || vl < 0) return; /* a failed read: keep what we know */
+    bool present = s1 & 0x08, charging = ((s2 >> 5) & 0x03) == 0x01;
+    bat.pct = present && pct >= 0 && pct <= 100 ? pct : -1, bat.charging = charging, bat.usb = s1 & 0x20, bat.chg = s2 & 0x07;
+    bat.mv = present ? (vh & 0x3F) << 8 | vl : 0;
+    int state = charging ? BAT_CHARGING : bat.usb && (bat.chg == CHG_DONE || bat.pct == 100) ? BAT_FULL : BAT_NORMAL;
+    battery_feed(bat.mv, bat.pct, bat.usb, state, dt);
+    shell_battery(battery_percent(), state);
+}
+
+/* the charger as it is set up and what it does now, for the "pmu" command and the boot log */
+void pmu_dump(void (*out)(const char *))
+{
+    static const int limit[8] = {100, 500, 900, 1000, 1500, 2000, 0, 0}, volt[8] = {0, 4000, 4100, 4200, 4350, 4400, 0, 0};
+    if (!pmu) { out("@P no power chip\n"); return; }
+    char b[200];
+    int icc = pmu_get(AXP_CHARGE_CUR), cv = pmu_get(AXP_CHARGE_VOLT), in = pmu_get(AXP_INPUT_LIMIT);
+    int ma = icc < 0 ? -1 : (icc & 0x1F) <= 8 ? (icc & 0x1F) * 25 : ((icc & 0x1F) - 6) * 100;
+    snprintf(b, sizeof b, "@P usb=%d charging=%d charger=\"%s\" mv=%d gauge=%d shown=%d\n", bat.usb, bat.charging,
+             CHG_STATE[bat.chg], bat.mv, bat.pct, battery_percent());
+    out(b);
+    snprintf(b, sizeof b, "@P set: charge %d mA to %d mV, input limit %d mA\n", ma, cv < 0 ? -1 : volt[cv & 7], in < 0 ? -1 : limit[in & 7]);
+    out(b);
+    int n = snprintf(b, sizeof b, "@P raw:");
+    static const uint8_t regs[] = {AXP_STATUS1, AXP_STATUS2, AXP_INPUT_LIMIT, AXP_GAUGE_CTRL, AXP_VOFF, AXP_ADC_CTRL, 0x36, 0x37,
+                                   AXP_TS_CTRL, AXP_PRECHARGE, AXP_CHARGE_CUR, AXP_CHARGE_END, AXP_CHARGE_VOLT};
+    for (int i = 0; i < (int)sizeof regs; i++) n += snprintf(b + n, sizeof b - n, " %02X=%02X", regs[i], pmu_get(regs[i]) & 0xFF);
+    snprintf(b + n, sizeof b - n, "\n");
+    out(b);
 }
 
 /* ---------- the battery log: a row a minute in flash, to measure what a charge lasts ----------
@@ -407,19 +455,19 @@ void batlog_clear(void)
     batlog_next = 0;
 }
 
-static bool pmu_pwr_pressed(void)
+static int pmu_events(void) /* IRQ_* since the last call */
 {
     int st = pmu_get(AXP_IRQ_STATUS2);
-    if (st < 0 || !(st & 0x08)) return false;
-    pmu_set(AXP_IRQ_STATUS2, 0x08);
-    return true;
+    if (st < 0 || !(st &= IRQ_KEY | IRQ_USB)) return 0;
+    pmu_set(AXP_IRQ_STATUS2, (uint8_t)st);
+    return st;
 }
 
 /* 50 Hz: accelerometer and the BOOT key into the UI, plus a status line every 5 s */
 /* While the screen is lit the chip runs flat out (the face needs both cores at 240 MHz); dark, these locks go and
    it drops to 80 MHz and light-sleeps between wakeups, unless something else holds it (Bluetooth between its radio
    events, an open I2S, the USB host on the debug port). */
-static esp_pm_lock_handle_t lit_cpu, lit_awake;
+static esp_pm_lock_handle_t lit_cpu, lit_awake, usb_awake; /* usb: asleep, the chip would miss a computer being plugged in */
 static void pm_start(void)
 {
     esp_pm_config_t pm = {.max_freq_mhz = 240, .min_freq_mhz = 80, .light_sleep_enable = true};
@@ -427,6 +475,7 @@ static void pm_start(void)
     if (e != ESP_OK) ESP_LOGW(TAG, "power management off: %s", esp_err_to_name(e));
     esp_pm_lock_create(ESP_PM_CPU_FREQ_MAX, 0, "lit", &lit_cpu);
     esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "lit", &lit_awake);
+    esp_pm_lock_create(ESP_PM_NO_LIGHT_SLEEP, 0, "usb", &usb_awake);
     esp_pm_lock_acquire(lit_cpu), esp_pm_lock_acquire(lit_awake);
 }
 
@@ -445,14 +494,51 @@ static void pm_lit(bool lit)
     ESP_LOGI(TAG, "chip %s", lit ? "awake" : "sleeping between wakeups");
 }
 
+/* The battery is empty: say so, save, and switch the board off. Plugging in meanwhile calls it off. */
+static void switch_off(void)
+{
+    ESP_LOGW(TAG, "battery empty at %d mV: switching off", bat.mv);
+    pm_lit(true);
+    ui_lock();
+    charge_empty(true);
+    settings_save();
+    ui_unlock();
+    panel_want = 100, panel_kick();
+    for (int i = 0; i < 20; i++) {
+        vTaskDelay(pdMS_TO_TICKS(200));
+        int s1 = pmu_get(AXP_STATUS1);
+        if (s1 < 0 || !(s1 & 0x20)) continue;
+        ui_lock();
+        charge_empty(false);
+        pmu_battery(0); /* shows the charging screen */
+        ui_unlock();
+        pm_lit(false);
+        return;
+    }
+    batlog_put(100);
+    panel_want = 0, panel_kick();
+    vTaskDelay(pdMS_TO_TICKS(300));
+    int v = pmu_get(AXP_COMMON);
+    if (v >= 0) pmu_set(AXP_COMMON, (uint8_t)(v | 0x01));
+    vTaskDelay(pdMS_TO_TICKS(2000));
+    ESP_LOGE(TAG, "still on: the power chip did not switch off");
+    ui_lock();
+    charge_empty(false);
+    ui_unlock();
+    pm_lit(false);
+}
+
+static void log_line(const char *s) { ESP_LOGI(TAG, "%.*s", (int)strcspn(s, "\n"), s); }
+
 static void sensors_task(void *arg)
 {
     bool imu = qmi_init(bsp_i2c_get_handle());
     bool power = pmu_init(bsp_i2c_get_handle());
     if (!power) ESP_LOGW(TAG, "AXP2101 not answering: no battery level, no PWR key");
-    int64_t last_bat = 0, last_batlog = esp_timer_get_time();
+    else pmu_dump(log_line);
+    int64_t last_bat = 0, next_off = 0, usb_moved = 0, last_batlog = esp_timer_get_time();
     int lit = 0, ticks = 0;
-    bool ble_off = false, lit_held = true;
+    bool ble_off = false, lit_held = true, usb_held = false, gyro = false;
     batlog_load();
     gpio_config_t io = {.pin_bit_mask = 1ULL << BOOT_GPIO, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE};
     gpio_config(&io);
@@ -460,12 +546,15 @@ static void sensors_task(void *arg)
     int boot_prev = 1, last_day = -1;
     float mic_peak = 0;
     for (;;) {
-        vTaskDelay(pdMS_TO_TICKS(panel_want > 0 ? 20 : 50));
+        nap(20, 50);
         int64_t now = esp_timer_get_time();
         float dt = (now - last) / 1e6f, a[3], g[3];
         last = now;
         int boot = gpio_get_level(BOOT_GPIO);
-        bool have_a = imu && qmi_read(a, g), pwr = power && pmu_pwr_pressed();
+        bool have_a = imu && qmi_read(a, g), pwr;
+        int ev = power ? pmu_events() : 0;
+        pwr = ev & IRQ_KEY;
+        if (ev & IRQ_USB) usb_moved = now; /* look often for a while: the charger takes a moment to start */
 
         ui_lock();
         if (have_a) shell_imu(a[0], a[1], a[2], dt), shell_gyro(g[0], g[1], g[2], dt);
@@ -479,31 +568,41 @@ static void sensors_task(void *arg)
         if (last_day >= 0 && tm.tm_yday != last_day) { step_sync_day(day_key); settings_save(); }
         else step_sync_day(day_key);
         last_day = tm.tm_yday;
-        if (now - last_save > SAVE_EVERY_S * 1000000LL) last_save = now, settings_save();
+        if (now - last_save > (panel_want ? 1 : 10) * SAVE_EVERY_S * 1000000LL) last_save = now, settings_save();
         /* the bottom key is GPIO 0; the top one reaches us as the AXP2101's short-press interrupt
            (a long press is the PMU's own power off) */
         if (boot_prev && !boot) shell_button(FOB_BTN_BOOT);
         if (!boot_prev && boot) shell_button_up(FOB_BTN_BOOT); /* let go: the remote scrolls while it is held */
         if (pwr) shell_button(FOB_BTN_PWR);
-        if (power && now - last_bat > 2000000) last_bat = now, pmu_battery();
+        int64_t every = usb_moved && now - usb_moved < 5000000 ? 300000 : panel_want ? 2000000 : 5000000;
+        if (power && now - last_bat > every) pmu_battery((now - last_bat) / 1e6f), last_bat = now;
         theme_keep();
-        panel_want = power_display_level();
-        bool quiet = !panel_want; /* saving energy: Bluetooth sleeps with the screen */
+        int want = power_display_level();
+        bool gyro_want = shell_wants_gyro();
+        bool quiet = !want; /* saving energy: Bluetooth sleeps with the screen */
         ui_unlock();
         boot_prev = boot;
         if (quiet != ble_off) ble_off = quiet, ble_quiet(quiet);
-        if (lit_held != (panel_want > 0)) lit_held = panel_want > 0, pm_lit(lit_held);
+        if (lit_held != (want > 0)) lit_held = want > 0, pm_lit(lit_held);
+        if (want != panel_want) panel_want = want, panel_kick();
+        if (bat.usb != usb_held) {
+            usb_held = bat.usb;
+            if (usb_held) esp_pm_lock_acquire(usb_awake);
+            else esp_pm_lock_release(usb_awake);
+        }
+        if (imu && gyro_want != gyro) gyro = gyro_want, qmi_gyro(gyro);
+        if (battery_empty() && now > next_off) switch_off(), next_off = esp_timer_get_time() + 60000000;
         lit += panel_want > 0, ticks++;
         if (now - last_batlog > 60000000) last_batlog = now, batlog_put(lit * 100 / ticks), lit = ticks = 0;
 
-        if (now - last_log > 5000000) {
+        if (now - last_log > 5000000 && (panel_want || bat.usb)) {
             last_log = now;
             ESP_LOGI(TAG, "screen %s face=%d theme=%d steps=%d/%d refresh=%.1f ms accel=(%.2f %.2f %.2f) free psram=%u internal=%u",
                      shell_where(), shell_face(), theme_index(), step_count(), step_goal(), refr_ms, have_a ? a[0] : 0,
                      have_a ? a[1] : 0, have_a ? a[2] : 0, (unsigned)heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
                      (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
-            ESP_LOGI(TAG, "battery %s %d mV%s%s, brightness %d%%, %s", shell_battery_text(), bat.mv, bat.usb ? ", USB" : "",
-                     bat.charging ? ", charging" : "", bright, power_asleep() ? "asleep" : "awake");
+            ESP_LOGI(TAG, "battery %s (gauge %d%%) %d mV%s, charger: %s, brightness %d%%, %s", shell_battery_text(), bat.pct, bat.mv,
+                     bat.usb ? ", USB" : "", CHG_STATE[bat.chg], bright, power_asleep() ? "asleep" : "awake");
             ESP_LOGI(TAG, "screen %s: %d frames/s to the panel, render %.1f ms", shell_where(), frames_sent / 5, render_ms);
             frames_sent = 0;
             ESP_LOGI(TAG, "panel: TE wait %.1f ms (in parallel), stream %.0f rows/ms (%.1f MB/s)", te_wait_ms, stream_rows_per_ms, stream_mb_s);
@@ -520,6 +619,11 @@ static void sensors_task(void *arg)
 #define AUDIO_RATE 16000
 #define MIC_GAIN_DB 24 /* ui/mic.c's MIC_SPL_OFFSET assumes this */
 
+/* The board support leaves the receive half of the I2S running, and opening the microphone alone leaves the send half
+   running. Either one keeps the chip out of light sleep for good. A microphone open and close stops the first; the
+   speaker's own open and close (this flag asks for one) stops the second. */
+static volatile bool i2s_release;
+
 /* the ES7210 microphones on the same I2S as the speaker (so the same rate): 20 ms at a time into the meter */
 static void mic_task(void *arg)
 {
@@ -531,10 +635,12 @@ static void mic_task(void *arg)
     }
     static int16_t buf[AUDIO_RATE / 50];
     bool open = false;
+    if (esp_codec_dev_open(mic, &fs) == ESP_CODEC_DEV_OK) esp_codec_dev_close(mic);
+    i2s_release = true;
     for (int k = 0;; k++) {
-        if (k % 25 == 0) { /* twice a second: does anyone listen? (the noise meter) */
+        if (!open || k % 25 == 0) { /* twice a second: does anyone listen? (the noise meter) */
             ui_lock();
-            bool want = !strcmp(shell_where(), "noise");
+            bool want = power_display_on() && !strcmp(shell_where(), "noise");
             ui_unlock();
             if (want != open) {
                 if (want) {
@@ -544,13 +650,14 @@ static void mic_task(void *arg)
                     }
                 } else {
                     esp_codec_dev_close(mic);
+                    i2s_release = true;
                     mic_stop();
                     open = false;
                 }
                 ESP_LOGI(TAG, "microphone %s", open ? "on" : "off");
             }
         }
-        if (!open) { vTaskDelay(pdMS_TO_TICKS(40)); continue; }
+        if (!open) { nap(250, 1000); continue; }
         if (esp_codec_dev_read(mic, buf, sizeof buf) == ESP_CODEC_DEV_OK) mic_feed(buf, AUDIO_RATE / 50, AUDIO_RATE);
         else vTaskDelay(pdMS_TO_TICKS(20));
     }
@@ -576,17 +683,18 @@ static void audio_task(void *arg)
     static int16_t buf[256];
     bool open = false;
     for (;;) {
-        if (!sound_busy()) {
+        if (!sound_busy() && !(i2s_release && !open)) {
             if (open) {
                 memset(buf, 0, sizeof buf);
                 esp_codec_dev_write(spk, buf, sizeof buf);
                 esp_codec_dev_close(spk);
                 open = false;
             }
-            vTaskDelay(pdMS_TO_TICKS(20));
+            nap(20, 100);
             continue;
         }
         if (!open) {
+            i2s_release = false;
             if (esp_codec_dev_open(spk, &fs) != ESP_CODEC_DEV_OK) {
                 vTaskDelay(pdMS_TO_TICKS(50));
                 continue;
@@ -621,6 +729,8 @@ static SemaphoreHandle_t te_sem, chunk_free, ui_mutex, stream_req, flushed;
 static uint8_t *chunk_buf[2]; /* internal DMA buffers the rows go out through, allocated once */
 static lv_area_t box, dirty = {0, LCD_H, LCD_W - 1, -1}; /* the rows to send, the rows changed so far */
 static const uint16_t *frame;
+static uint16_t *fb; /* the whole screen as LVGL drew it */
+static volatile bool frame_ready;
 static lv_display_t *disp_flushing;
 /* stream_rows_per_ms must stay well above the scan's ~28 rows/ms */
 
@@ -661,8 +771,11 @@ static void flush_cb(lv_display_t *d, const lv_area_t *a, uint8_t *px)
     dirty = (lv_area_t){0, LCD_H, LCD_W - 1, -1};
     frame = (const uint16_t *)px, disp_flushing = d;
     xSemaphoreTake(flushed, 0); /* a "done" left over from a flush nobody waited for */
+    frame_ready = true;
     xSemaphoreGive(stream_req);
 }
+
+static void panel_kick(void) { if (stream_req) xSemaphoreGive(stream_req); }
 
 /* One address window for the rows, then the pixels in chunks: copied from the PSRAM frame into one internal
    buffer while the other goes out by DMA (RAMWR, then "memory write continue"). No allocation per frame: the SPI
@@ -688,22 +801,44 @@ static void rows_out(int y1, int y2, const uint16_t *src)
 /* sends the changed rows: on the next blanking, in one go (one address window, the SPI driver streams the rest).
    Above LVGL's priority so it starts the moment the pulse comes. (Pausing the face meanwhile was tried: the stream
    got no faster, the face 8 ms slower.) */
+#define PANEL_SETTLE_MS 120 /* the CO5300 needs this long after going to sleep or waking up */
+static void panel_power(bool on)
+{
+    static int64_t changed;
+    int64_t wait = PANEL_SETTLE_MS - (esp_timer_get_time() - changed) / 1000;
+    if (changed && wait > 0) vTaskDelay(pdMS_TO_TICKS(wait));
+    if (on) {
+        esp_lcd_panel_io_tx_param(lcd_io, 0x02 << 24 | LCD_CMD_SLPOUT << 8, NULL, 0);
+        vTaskDelay(pdMS_TO_TICKS(PANEL_SETTLE_MS));
+        rows_out(0, LCD_H - 1, fb); /* nothing was sent while it slept */
+        esp_lcd_panel_disp_on_off(lcd_panel, true);
+    } else {
+        brightness(0);
+        esp_lcd_panel_disp_on_off(lcd_panel, false);
+        esp_lcd_panel_io_tx_param(lcd_io, 0x02 << 24 | LCD_CMD_SLPIN << 8, NULL, 0);
+    }
+    changed = esp_timer_get_time();
+}
+
 static void panel_task(void *arg)
 {
     for (;;) {
-        bool req = xSemaphoreTake(stream_req, pdMS_TO_TICKS(50)) == pdTRUE;
+        xSemaphoreTake(stream_req, portMAX_DELAY);
         if (panel_want != panel_lit || bright_changed) { /* on or off: from here, so nothing else talks to the panel meanwhile */
             bright_changed = false;
             int was = panel_lit;
             panel_lit = panel_want;
-            if (!panel_lit) brightness(0), esp_lcd_panel_disp_on_off(lcd_panel, false);
-            else {
-                if (!was) esp_lcd_panel_disp_on_off(lcd_panel, true);
-                brightness(bright * panel_lit / 100);
-            }
+            if (!panel_lit != !was) panel_power(panel_lit);
+            if (panel_lit) brightness(bright * panel_lit / 100);
             ESP_LOGI(TAG, "screen %s", !panel_lit ? "off" : panel_lit < 100 ? "dimmed" : "on");
         }
-        if (!req) continue;
+        if (!frame_ready) continue;
+        frame_ready = false;
+        if (!panel_lit) { /* asleep: the frame stays in fb and goes out on waking */
+            lv_display_flush_ready(disp_flushing);
+            xSemaphoreGive(flushed);
+            continue;
+        }
         int64_t t0 = esp_timer_get_time();
         xSemaphoreTake(te_sem, 0);                 /* an old pulse does not count */
         xSemaphoreTake(te_sem, pdMS_TO_TICKS(25)); /* go on regardless if TE ever stops */
@@ -770,10 +905,7 @@ static void lvgl_task(void *arg)
         ui_lock();
         uint32_t wait = lv_timer_handler();
         ui_unlock();
-        /* dark, nothing is drawn: 20 times a second lets the chip sleep between wakeups */
-        uint32_t cap = panel_lit ? 10 : 50;
-        if (!panel_lit) wait = cap;
-        vTaskDelay(pdMS_TO_TICKS(wait < 1 ? 1 : wait > cap ? cap : wait));
+        nap(wait < 1 ? 1 : wait > 10 ? 10 : wait, 50); /* dark, only the touch and the alarms matter */
     }
 }
 
@@ -820,7 +952,7 @@ static lv_display_t *display_start(void)
     lv_tick_set_cb(tick_ms);
     lv_display_t *disp = lv_display_create(LCD_W, LCD_H);
     size_t fb_size = LCD_W * LCD_H * 2;
-    void *fb = heap_caps_aligned_alloc(64, fb_size, MALLOC_CAP_SPIRAM);
+    fb = heap_caps_aligned_alloc(64, fb_size, MALLOC_CAP_SPIRAM);
     assert(fb);
     lv_display_set_color_format(disp, LV_COLOR_FORMAT_RGB565_SWAPPED); /* big-endian, as the panel takes it */
     lv_display_set_buffers(disp, fb, NULL, fb_size, LV_DISPLAY_RENDER_MODE_DIRECT);
@@ -885,7 +1017,7 @@ void app_main(void)
     xTaskCreatePinnedToCore(lvgl_task, "lvgl", 8192, NULL, 6, NULL, 0); /* core 0 */
 
     sound_init(AUDIO_RATE);
-    xTaskCreate(sensors_task, "sensors", 4096, NULL, 5, NULL);
+    xTaskCreate(sensors_task, "sensors", 5120, NULL, 5, NULL);
     xTaskCreate(audio_task, "audio", 4096, NULL, 6, NULL);
     ble_start();
     debug_start();

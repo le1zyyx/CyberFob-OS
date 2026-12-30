@@ -14,6 +14,9 @@
 #define UPSIDE_S 1.0f
 #define FALL_G 0.35f       /* in free fall |a| drops toward 0 */
 #define FALL_S 0.12f
+#define LIFT_COS 0.90f     /* the pose turned by more than ~26 deg... */
+#define LIFT_CALM 0.15f    /* ...is held still, not bounced about in a pocket... */
+#define LIFT_S 0.12f       /* ...for this long */
 
 static float lp(float v, float to, float dt, float tau) { return v + (to - v) * (1.0f - expf(-dt / tau)); }
 static float clamp1(float v) { return v < -1 ? -1 : v > 1 ? 1 : v; }
@@ -24,6 +27,7 @@ int imu_feed(imu_t *m, float ax, float ay, float az, float dt)
     float mag = sqrtf(ax * ax + ay * ay + az * az);
     if (!m->init) {
         m->bx = ax, m->by = ay, m->mag_lp = m->mag_base = mag;
+        for (int i = 0; i < 3; i++) m->slow[i] = m->fast[i] = (float[]){ax, ay, az}[i];
         m->init = true;
     }
     m->t += dt;
@@ -44,6 +48,23 @@ int imu_feed(imu_t *m, float ax, float ay, float az, float dt)
         m->shake_t = 0;
         m->shaking = false;
     }
+
+    /* raised to look at: the pose turned, and now the screen faces up or toward the user. Steps shake the size of the
+       acceleration but hardly turn its direction, so walking does not count. */
+    float dot = 0, ns = 0, nf = 0;
+    for (int i = 0; i < 3; i++) {
+        m->slow[i] = lp(m->slow[i], (float[]){ax, ay, az}[i], dt, 1.5f);
+        m->fast[i] = lp(m->fast[i], (float[]){ax, ay, az}[i], dt, 0.12f);
+        dot += m->slow[i] * m->fast[i], ns += m->slow[i] * m->slow[i], nf += m->fast[i] * m->fast[i];
+    }
+    bool seen = m->fast[2] > 0.35f && m->fast[1] > -0.25f && fabsf(m->fast[0]) < 0.6f;
+    if (seen && m->energy < LIFT_CALM && dot < LIFT_COS * sqrtf(ns * nf)) {
+        if ((m->lift_t += dt) > LIFT_S) {
+            m->lift_t = 0;
+            for (int i = 0; i < 3; i++) m->slow[i] = m->fast[i];
+            ev |= IMU_LIFT;
+        }
+    } else m->lift_t = 0;
 
     if (az < FACE_DOWN_Z) {
         if (!m->face_down && (m->down_t += dt) > FACE_DOWN_S) {

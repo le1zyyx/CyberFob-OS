@@ -1,4 +1,5 @@
 #include "watch.h"
+#include "battery.h"
 #include "power.h"
 #include "shell.h"
 #include "theme.h"
@@ -36,14 +37,14 @@ static void rain_reset(void)
 static struct {
     lv_obj_t *tv, *tile[FACES], *dot[FACES];
     lv_obj_t *cy_time, *cy_sec, *cy_date, *cy_bat, *cy_steps, *cy_arc, *cy_head;
-    lv_obj_t *mx_canvas, *mx_time, *mx_date, *mx_arc;
+    lv_obj_t *mx_canvas, *mx_time, *mx_date, *mx_arc, *mx_bat;
     lv_draw_buf_t *mx_buf;
     lv_obj_t *an_hands[3], *an_ticks[60], *an_date, *an_bat_arc, *an_step_arc, *an_bat, *an_step, *an_cap;
     lv_point_precise_t an_pts[3][2], an_tick_pts[60][2];
     lv_obj_t *mn_time, *mn_date, *mn_bat, *mn_arc, *mn_brand;
     lv_obj_t *sp_time, *sp_date, *sp_steps, *sp_goal, *sp_bat, *sp_ring[2];
     lv_timer_t *timer;
-    int face, last_min, last_steps, last_bat, frame;
+    int face, last_min, last_steps, last_bat, last_power, frame;
 } w = {.face = 0, .last_min = -1, .last_steps = -1, .last_bat = -1};
 
 static void tick(lv_timer_t *t);
@@ -107,6 +108,7 @@ static void build_matrix(lv_obj_t *t)
     lv_obj_add_flag(plate, LV_OBJ_FLAG_IGNORE_LAYOUT);
     w.mx_date = label(t, th->small, 0x39FF14, "", 0, -96);
     w.mx_time = label(t, th->digits, 0xE8FFF2, "00:00", 0, -6);
+    w.mx_bat = label(t, th->small, 0x39FF14, "", 0, 50);
     lv_obj_set_style_text_letter_space(w.mx_time, 2, 0);
     lv_obj_set_style_shadow_width(w.mx_time, 18, 0);
     lv_obj_set_style_shadow_color(w.mx_time, lv_color_hex(0x00E5FF), 0);
@@ -196,7 +198,7 @@ static void build_faces(void)
 {
     lv_obj_t *scr = lv_obj_get_parent(w.tv);
     w.cy_time = w.cy_sec = w.cy_date = w.cy_bat = w.cy_steps = w.cy_arc = w.cy_head = NULL;
-    w.mx_canvas = w.mx_time = w.mx_date = w.mx_arc = NULL;
+    w.mx_canvas = w.mx_time = w.mx_date = w.mx_arc = w.mx_bat = NULL;
     w.mx_buf = NULL;
     memset(w.an_hands, 0, sizeof w.an_hands);
     w.an_date = w.an_bat_arc = w.an_step_arc = w.an_bat = w.an_step = w.an_cap = NULL;
@@ -336,9 +338,13 @@ void watch_update(void)
     int min = tm.tm_hour * 60 + tm.tm_min;
     int steps = shell_steps();
     int bat = shell_battery_level(NULL);
-    if (min == w.last_min && steps == w.last_steps && bat == w.last_bat) return;
+    int power = shell_battery_state();
+    if (min == w.last_min && steps == w.last_steps && bat == w.last_bat && power == w.last_power) return;
     bool newmin = min != w.last_min;
-    w.last_min = min, w.last_steps = steps, w.last_bat = bat;
+    w.last_min = min, w.last_steps = steps, w.last_bat = bat, w.last_power = power;
+    char charge[24]; /* "82%", with a bolt on the charger; "--" until the power chip answers */
+    if (bat < 0) snprintf(charge, sizeof charge, "--");
+    else snprintf(charge, sizeof charge, "%d%%%s", bat, power != BAT_NORMAL ? " " LV_SYMBOL_CHARGE : "");
     char hm[8], date[40], num[24];
     snprintf(hm, sizeof hm, "%02d:%02d", tm.tm_hour, tm.tm_min);
     snprintf(date, sizeof date, "%s %d %s", WD[tm.tm_wday], tm.tm_mday, MON[tm.tm_mon]);
@@ -348,7 +354,7 @@ void watch_update(void)
         lv_label_set_text(w.cy_time, hm);
         lv_label_set_text_fmt(w.cy_sec, ":%02d", tm.tm_sec);
         lv_label_set_text(w.cy_date, th_label(date));
-        snprintf(s, sizeof s, "ЗАРЯД %d%%", bat < 0 ? 0 : bat);
+        snprintf(s, sizeof s, "ЗАРЯД %s", charge);
         lv_label_set_text(w.cy_bat, th_label(s));
         snprintf(s, sizeof s, "ШАГИ %s", num);
         lv_label_set_text(w.cy_steps, th_label(s));
@@ -357,17 +363,17 @@ void watch_update(void)
     if (w.mx_time) {
         lv_label_set_text(w.mx_time, hm);
         lv_label_set_text(w.mx_date, th_label(date));
+        lv_label_set_text(w.mx_bat, charge);
     }
     if (w.an_date) {
         lv_label_set_text(w.an_date, th_label(date));
-        lv_label_set_text_fmt(w.an_bat, "БАТ %d%%", bat < 0 ? 0 : bat);
+        lv_label_set_text_fmt(w.an_bat, "БАТ %s", charge);
         lv_label_set_text_fmt(w.an_step, "ШАГИ %d", steps);
     }
     if (w.mn_time) {
         lv_label_set_text(w.mn_time, hm);
         lv_label_set_text(w.mn_date, th_label(date));
-        snprintf(s, sizeof s, "%d%%", bat < 0 ? 0 : bat);
-        lv_label_set_text(w.mn_bat, s);
+        lv_label_set_text(w.mn_bat, charge);
         if (bat >= 0) lv_arc_set_value(w.mn_arc, bat);
     }
     if (w.sp_time) {
@@ -378,8 +384,7 @@ void watch_update(void)
         lv_label_set_text(w.sp_goal, th_label(s));
         int pct = steps * 100 / (shell_steps_goal() > 0 ? shell_steps_goal() : 8000);
         if (bat >= 0) lv_arc_set_value(w.sp_ring[1], pct > 100 ? 100 : pct);
-        snprintf(s, sizeof s, "%d%%", bat < 0 ? 0 : bat);
-        lv_label_set_text(w.sp_bat, s);
+        lv_label_set_text(w.sp_bat, charge);
     }
     if (newmin) analog_tick();
 }

@@ -12,6 +12,7 @@ void ble_start(void); /* the iPhone link: ANCS notifications and calls, AMS musi
 void ble_quiet(bool quiet); /* every link down and no advertising (saving energy while asleep); false: back on air */
 void batlog_dump(void (*out)(const char *)); /* the battery log as "@B seq uptime_s mV % flags lit%" rows, then "@B end" */
 void batlog_clear(void);
+void pmu_dump(void (*out)(const char *)); /* the charger's settings and state as "@P" lines */
 
 void debug_start(void);
 void settings_save(void);       /* power, features, brightness, privacy into NVS */

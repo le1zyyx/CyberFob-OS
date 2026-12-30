@@ -4,7 +4,7 @@
      @C {json}   everything the settings page shows (profile, links, face, timeout, volume, alarm, goal)
    Commands in (the panel sends the same): name first|last|org, link i service|handle|url, config, open <app>,
                 home, btn <0|1>, theme <i>, face <0-4>, power <s>, bright <10-100>, privacy <i>,
-                vol <0-100>, mute <0|1>, goal <n>, alarm <h> <m> <0|1>, update, pm, bat [clear] */
+                vol <0-100>, mute <0|1>, goal <n>, alarm <h> <m> <0|1>, update, pm, pmu, bat [clear] */
 #include "board.h"
 #include "esp_pm.h"
 #include "driver/usb_serial_jtag.h"
@@ -17,6 +17,7 @@
 #include "extra.h"
 #include "mic.h"
 #include "phone.h"
+#include "power.h"
 #include "profile.h"
 #include "shell.h"
 #include "sound.h"
@@ -132,6 +133,7 @@ static void command(char *line)
     int a1 = n > 1 ? atoi(arg[1]) : 0, a2 = n > 2 ? atoi(arg[2]) : 0;
     if (!strcmp(c, "config")) { config(); return; }
     if (!strcmp(c, "pm")) { esp_pm_dump_locks(stdout); return; } /* who keeps the chip awake */
+    if (!strcmp(c, "pmu")) { pmu_dump(put); return; } /* the charger: its settings and what it does */
     if (!strcmp(c, "bat")) { if (n > 1 && !strcmp(arg[1], "clear")) batlog_clear(); batlog_dump(put); return; }
     if (!strcmp(c, "time") && n > 1) {
         int64_t ts = atoll(arg[1]);
@@ -160,7 +162,7 @@ static void command(char *line)
     else if (!strcmp(c, "goal") && n > 1) step_set_goal(10000);
     else if (!strcmp(c, "alarm") && n > 3) tool_alarm_set(a1, a2, atoi(arg[3]) != 0);
     ui_unlock();
-    if (strcmp(c, "config") && strcmp(c, "pm") && strcmp(c, "bat")) settings_save();
+    if (strcmp(c, "config") && strcmp(c, "pm") && strcmp(c, "pmu") && strcmp(c, "bat")) settings_save();
     config();
 }
 
@@ -180,7 +182,8 @@ static void debug_task(void *arg)
     int64_t next_status = 0;
     for (;;) {
         uint8_t buf[64];
-        int r = usb_serial_jtag_read_bytes(buf, sizeof buf, pdMS_TO_TICKS(50));
+        bool usb = usb_serial_jtag_is_connected();
+        int r = usb_serial_jtag_read_bytes(buf, sizeof buf, pdMS_TO_TICKS(usb || power_display_on() ? 50 : 1000));
         for (int i = 0; i < r; i++) {
             if (buf[i] == '\n') line[len] = 0, command(line), len = 0;
             else if (len < (int)sizeof line - 1) line[len++] = (char)buf[i];
@@ -190,7 +193,7 @@ static void debug_task(void *arg)
             while (xQueueReceive(ble_lines, bl, 0)) command(bl);
         }
         int64_t now = esp_timer_get_time();
-        if (now >= next_status) next_status = now + 1000000, status();
+        if (now >= next_status && (usb || ble_debug_on())) next_status = now + 1000000, status();
         esp_task_wdt_reset();
     }
 }

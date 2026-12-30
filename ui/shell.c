@@ -1,4 +1,6 @@
 #include "shell.h"
+#include "battery.h"
+#include "charge.h"
 #include "doodle.h"
 #include "phone.h"
 #include "theme.h"
@@ -81,34 +83,39 @@ lv_draw_buf_t *shell_icon(int icon)
 }
 int64_t shell_local_time(void) { return sh.now + (int64_t)sh.tz * 60; }
 
-static struct { int pct; bool charging; } bat = {-1, false};
+static struct { int pct, state; } bat = {-1, BAT_NORMAL};
 static void bat_show(void)
 {
     if (!sh.bat) return;
     lv_obj_set_flag(sh.bat, LV_OBJ_FLAG_HIDDEN, bat.pct < 0);
     if (sh.bat_txt) lv_obj_set_flag(sh.bat_txt, LV_OBJ_FLAG_HIDDEN, bat.pct < 0);
     if (bat.pct < 0) return;
-    uint32_t c = bat.pct < 20 ? 0xFF453A : bat.pct < 50 ? 0xFF9F0A : 0x34C759;
+    uint32_t c = bat.state != BAT_NORMAL ? 0x34C759 : bat.pct < 20 ? 0xFF453A : bat.pct < 50 ? 0xFF9F0A : 0x34C759;
     lv_obj_set_width(sh.bat_fill, 2 + 26 * bat.pct / 100);
     lv_obj_set_style_bg_color(sh.bat_fill, lv_color_hex(c), 0);
-    if (sh.bat_txt) lv_label_set_text_fmt(sh.bat_txt, "%d%%", bat.pct);
+    if (sh.bat_txt) lv_label_set_text_fmt(sh.bat_txt, "%d%%%s", bat.pct, bat.state != BAT_NORMAL ? " " LV_SYMBOL_CHARGE : "");
+    lv_obj_align(sh.bat, LV_ALIGN_TOP_MID, bat.state != BAT_NORMAL ? -30 : -18, 14);
+    if (sh.bat_txt) lv_obj_align_to(sh.bat_txt, sh.bat, LV_ALIGN_OUT_RIGHT_MID, 5, 0);
 }
-void shell_battery(int percent, bool charging)
+void shell_battery(int percent, int state)
 {
-    bool changed = percent != bat.pct;
-    bat.pct = percent, bat.charging = charging;
-    if (changed) bat_show();
+    bool changed = percent != bat.pct || state != bat.state;
+    bat.pct = percent, bat.state = state;
+    if (!changed) return;
+    bat_show();
+    charge_update(percent, state);
 }
+int shell_battery_state(void) { return bat.state; }
 int shell_battery_level(bool *charging)
 {
-    if (charging) *charging = bat.charging;
+    if (charging) *charging = bat.state == BAT_CHARGING;
     return bat.pct;
 }
 const char *shell_battery_text(void)
 {
     static char t[8];
     if (bat.pct < 0) return "--";
-    lv_snprintf(t, sizeof t, "%d%%%s", bat.pct, bat.charging ? "+" : "");
+    lv_snprintf(t, sizeof t, "%d%%%s", bat.pct, bat.state != BAT_NORMAL ? "+" : "");
     return t;
 }
 int shell_menu_style(void) { return sh.style; }
@@ -116,6 +123,7 @@ int shell_menu_style(void) { return sh.style; }
 const char *shell_where(void)
 {
     const char *over = phone_where(); /* a call, the pairing or a banner on top */
+    if (!over) over = charge_where();
     if (over) return over;
     lv_obj_t *a = lv_screen_active();
     return a == sh.watch_scr ? "watch" : a == sh.menu_scr ? "menu" : sh.open >= 0 ? apps[sh.open].id : "?";
@@ -610,7 +618,7 @@ static void app_gesture(lv_event_t *e)
 static void close_app(void)
 {
     if (sh.open < 0) return;
-    power_keep(PWR_APP, false);
+    power_hold(0);
     if (apps[sh.open].close) apps[sh.open].close();
     sh.open = -1;
     state_text[0] = 0;
@@ -630,7 +638,7 @@ static void open_app(int i)
     lv_obj_t *old = sh.open >= 0 ? sh.app_scr : NULL; /* jumping from one app straight into another */
     close_app();
     sh.open = i;
-    power_keep(PWR_APP, apps[i].awake);
+    power_hold(apps[i].awake);
     sh.app_scr = lv_obj_create(NULL);
     th_screen(sh.app_scr);
     lv_obj_remove_flag(sh.app_scr, LV_OBJ_FLAG_SCROLLABLE);
@@ -757,6 +765,7 @@ void shell_button(int id)
     bool dark = !power_display_on();
     power_wake();
     if (dark) return; /* the press that wakes the screen does nothing else */
+    if (charge_dismiss()) return;
     if (phone_button(id)) return;
     lv_obj_t *now = lv_screen_active();
     if (now == sh.watch_scr) {
@@ -788,16 +797,16 @@ void shell_gyro(float gx, float gy, float gz, float dt)
     if (sh.open >= 0 && apps[sh.open].gyro) apps[sh.open].gyro(gx, gy, gz, dt);
 }
 
+bool shell_wants_gyro(void) { return power_display_on() && sh.open >= 0 && apps[sh.open].gyro; }
+
 void shell_imu(float ax, float ay, float az, float dt)
 {
     static imu_t m;
-    static float lift;
     int ev = imu_feed(&m, ax, ay, az, dt);
     bool active = sh.open >= 0 && apps[sh.open].awake;
-    if (active) power_keep(PWR_APP, true);
     if (!power_display_on() && lv_screen_active() != sh.watch_scr && !active && !phone_where()) shell_home();
     if (ev & IMU_STEP) step_add(1);
-    if (!(ev & IMU_SHAKE) && m.energy > 0.18f && (lift -= dt) < 0) power_touch(), lift = 1.5f; /* picked up */
+    if (ev & IMU_LIFT) power_touch(); /* raised to look at */
     if ((ev & IMU_FACE_DOWN) && !active && !sh.updating && lv_screen_active() == sh.watch_scr) power_face_down();
     if (sh.open >= 0 && apps[sh.open].imu) apps[sh.open].imu(ax, ay, az, dt);
 }
@@ -876,7 +885,6 @@ void shell_create(void)
     lv_obj_remove_style_all(sh.bat);
     lv_obj_set_size(sh.bat, 38, 16);
     lv_obj_remove_flag(sh.bat, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_align(sh.bat, LV_ALIGN_TOP_MID, -18, 14);
     lv_obj_t *body = lv_obj_create(sh.bat);
     lv_obj_remove_style_all(body);
     lv_obj_set_size(body, 34, 16);
@@ -891,7 +899,6 @@ void shell_create(void)
     lv_obj_set_style_bg_opa(sh.bat_fill, LV_OPA_COVER, 0);
     th_box(sh.bat, 35, 5, 3, 6, 1, 0x8E8E93);
     sh.bat_txt = th_text(sh.menu_scr, th->tiny ? th->tiny : th->small, th->dim, "");
-    lv_obj_align(sh.bat_txt, LV_ALIGN_TOP_MID, 28, 12);
     bat_show();
     lv_obj_add_flag(sh.menu_scr, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(sh.menu_scr, menu_input, LV_EVENT_PRESSED, NULL);

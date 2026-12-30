@@ -7,7 +7,8 @@
                   g<gx>,<gy>,<gz> gyroscope, deg/s, held until changed
                   S / W[g]       toggle shaking / walking (W0.6: a hard walk)
                   V<db> / Q      room noise; Q toggles blowing on the mic
-                  J<pct>[+]      the battery level, + while charging
+                  J<pct>[+|=]    the battery level, + while charging, = full on the charger
+                  E<0|1>         the "battery empty" screen
                   k / K<0..100>  mute on and off / the volume, percent
                   p<0|1>         side button: 0 top (PWR), 1 bottom (BOOT)
                   P / B          top / bottom side button (B<s> holds B for s seconds)
@@ -22,6 +23,8 @@
                   R              reset the pedometer
    .png saves the last frame. Prints the status at the end. --wav out.wav records the UI sound (16 kHz mono). */
 #include "fakephone.h"
+#include "battery.h"
+#include "charge.h"
 #include "mic.h"
 #include "lvgl.h"
 #include "power.h"
@@ -111,7 +114,8 @@ static void run_event(const char *ev)
     else if (ev[0] == 'S') shaking = !shaking;
     else if (ev[0] == 'V') room_db = (float)atof(ev + 1);
     else if (ev[0] == 'Q') blowing = !blowing, room_db = room_db < 0 ? 30 : room_db;
-    else if (ev[0] == 'J') shell_battery(atoi(ev + 1), strchr(ev, '+') != NULL);
+    else if (ev[0] == 'J') shell_battery(atoi(ev + 1), strchr(ev, '+') ? BAT_CHARGING : strchr(ev, '=') ? BAT_FULL : BAT_NORMAL);
+    else if (ev[0] == 'E') charge_empty(ev[1] != '0');
     else if (ev[0] == 'k') shell_set_mute(!shell_muted());
     else if (ev[0] == 'K') shell_set_volume(atoi(ev + 1) / 100.0f);
     else if (ev[0] == 'W') walking = !walking, walk_g = (float)atof(ev + 1);

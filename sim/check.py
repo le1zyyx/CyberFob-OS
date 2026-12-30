@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Smoke suite of the headless simulator: every watchface, theme and app renders inside the round screen,
-the games react to a finger, the screen sleeps when idle and stays lit in an app, the pedometer counts,
+the games react to a finger, the screen sleeps when idle and later in an app, the pedometer counts,
 and the chimes are quiet. Usage: python3 sim/check.py [path/to/fobsim]"""
 import hashlib, os, re, subprocess, sys, tempfile, wave
 from PIL import Image
@@ -158,20 +158,59 @@ check("simon says: a pad press is taken", between(state, "playing") in (0, 1), s
 _, st, state, _ = run("0:oblock", 2.0, "block_open")
 check("block blast: a board is dealt", between(state, "done") == 0 and between(state, "left") > 0, state)
 
-# ---------- sleep, wake, apps that stay awake ----------
+# ---------- sleep, wake, apps that stay awake longer ----------
 img, st, _, _ = run("", 32, "sleep_idle", fps=10)
 check("left alone the screen dims and sleeps", st["display"] == "0" and st["asleep"] == "1", st)
 check("the dark screen is black", len(ink(img)) == 0, len(ink(img)))
 img, st, _, _ = run("31:d233,233 31.1:u", 32, "sleep_wake", fps=10)
 check("a tap wakes it and does nothing else", int(st["display"]) > 0 and st["screen"] == "watch", st)
 _, st, _, _ = run("0:oblock", 32, "awake_game", fps=10)
-check("a game never lets the screen sleep", int(st["display"]) > 0 and st["asleep"] == "0", st)
+check("a game keeps the screen longer than the watch face", int(st["display"]) > 0 and st["asleep"] == "0", st)
+_, st, _, _ = run("0:oblock", 125, "idle_game", fps=10)
+check("a forgotten game lets the screen sleep and stays open", st["display"] == "0" and st["screen"] == "block", st)
+_, st, _, _ = run("0:W", 45, "walk_sleep", fps=20)
+check("walking does not keep the screen on", st["display"] == "0" and int(st["steps"]) > 40, st)
 _, st, _, _ = run("0:oqr", 32, "awake_tool", fps=10)
-check("an open tool never lets the screen sleep", int(st["display"]) > 0, st)
+check("a QR code stays on long enough to scan", int(st["display"]) > 0, st)
+_, st, _, _ = run("0:oqr", 125, "idle_tool", fps=10)
+check("a forgotten QR code lets the screen sleep", st["display"] == "0", st)
+TIMER = "0:otimer 0.8:d201,360 0.9:u 1.2:d183,410 1.3:u" # 3 minutes, start
+_, st, _, _ = run(TIMER, 130, "timer_dark", fps=10)
+check("a running timer lets the screen sleep", st["display"] == "0", st)
+TIMER = "0:otimer 0.8:d137,360 0.9:u 1.2:d183,410 1.3:u 2:osettings 2.5:B 3.2:B" # 1 minute, start, leave
+_, st, _, _ = run(TIMER, 58, "timer_quiet", fps=10)
+quiet = st["display"]
+_, st, _, w = run(TIMER, 64, "timer_rings", fps=10, rec=True)
+check("a timer rings and wakes the dark screen", quiet == "0" and int(st["display"]) > 0 and peak(w) > 150, (quiet, st, peak(w)))
 _, st, _, _ = run("0:a0,0,-1", 2.0, "face_down")
 check("face down the screen goes dark", st["display"] == "0", st)
-_, st, _, _ = run("0:a0,0,-1 1.4:S", 2.4, "face_up")
-check("moving it turns the dark screen back on", int(st["display"]) > 0, st)
+_, st, _, _ = run("0:a0,0,-1 1.8:a0,0.7,0.7", 3.2, "face_up")
+check("turning it over turns the dark screen back on", int(st["display"]) > 0, st)
+
+# ---------- battery ----------
+def green(img):
+    px = img.load()
+    return sum(px[x, y][1] > px[x, y][0] + 60 and px[x, y][1] > px[x, y][2] + 60 for y in range(0, 466, 2) for x in range(0, 466, 2))
+img, st, _, _ = run("0:J40 1:J41+", 2, "charge_on")
+check("plugging in shows the charging screen", st["screen"] == "charging" and green(img) > 500, (st["screen"], green(img)))
+_, st, _, _ = run("0:J40 1:J41+", 7, "charge_gone")
+check("the charging screen goes by itself", st["screen"] == "watch", st)
+_, st, _, _ = run("0:J40 1:J41+ 1.5:J41", 2, "charge_off")
+check("unplugging closes it", st["screen"] == "watch", st)
+_, st, _, _ = run("0:J40 34:J41+", 35, "charge_wake", fps=10)
+check("plugging in wakes the screen", st["screen"] == "charging" and int(st["display"]) > 0, st)
+for f in range(5):
+    a, _, _, _ = run(f"0:f{f} 0.2:J41", 1, f"bolt_off{f}")
+    b, _, _, _ = run(f"0:f{f} 0.2:J41+ 0.4:d233,233 0.5:u", 1, f"bolt_on{f}")
+    check(f"watchface {f} shows that it charges", digest(a) != digest(b))
+_, st, _, _ = run("0:J16 1:J15", 2, "low")
+check("15% warns", st["screen"] == "low", st)
+_, st, _, _ = run("0:J16 1:J15 6:J14 7:J13", 8, "low_once")
+check("and only once", st["screen"] == "watch", st)
+_, st, _, _ = run("0:J16 1:J15 6:J5", 7, "low_again")
+check("5% warns again", st["screen"] == "low", st)
+_, st, _, _ = run("0:J4 1:E1", 8, "empty")
+check("the empty screen stays until the power goes", st["screen"] == "empty", st)
 
 # ---------- pedometer ----------
 _, st, _, _ = run("0:W", 5.0, "walk")

@@ -2,7 +2,7 @@
 #pragma once
 #include <stdbool.h>
 
-enum { IMU_SHAKE = 1, IMU_FACE_DOWN = 2, IMU_FACE_UP = 4, IMU_STEP = 8, IMU_UPSIDE = 16, IMU_UPRIGHT = 32, IMU_FALL = 64 };
+enum { IMU_SHAKE = 1, IMU_FACE_DOWN = 2, IMU_FACE_UP = 4, IMU_STEP = 8, IMU_UPSIDE = 16, IMU_UPRIGHT = 32, IMU_FALL = 64, IMU_LIFT = 128 };
 
 typedef struct {
     float tilt_x, tilt_y; /* where "downhill" moved on the screen vs. the usual hand pose, -1..1, x right, y down */
@@ -11,6 +11,7 @@ typedef struct {
     int steps;
     /* internal */
     bool init, above, falling;
+    float slow[3], fast[3], lift_t; /* the pose lately and now: turned toward the eyes is a lift */
     float bx, by, shake_t, down_t, flip_t, fall_t, mag_lp, mag_base, t, last_step;
 } imu_t;
 

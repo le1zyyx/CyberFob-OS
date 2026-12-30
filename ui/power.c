@@ -2,7 +2,7 @@
 #include "lvgl.h"
 
 static struct {
-    int after;
+    int after, hold; /* s without a touch before sleep; hold: the open app asks for longer */
     uint32_t last;
     uint32_t idle;
     unsigned keep;
@@ -17,6 +17,7 @@ void power_init(int timeout_s)
     p.last = lv_tick_get();
     p.idle = 0;
     p.keep = 0;
+    p.hold = 0;
     p.asleep = false;
     p.level = 100;
     p.face_down = false;
@@ -47,6 +48,8 @@ void power_keep(unsigned reason, bool on)
         p.level = 100;
     }
 }
+
+void power_hold(int seconds) { p.hold = seconds, p.idle = 0; }
 
 void power_face_down(void)
 {
@@ -85,7 +88,8 @@ void power_tick(void)
         p.level = 100;
         return;
     }
-    uint32_t off = (uint32_t)p.after * 1000u;
+    bool held = p.hold > p.after;
+    uint32_t off = (uint32_t)(held ? p.hold : p.after) * 1000u;
     uint32_t dim = off > 5000u ? off - 5000u : off / 2u;
     uint32_t dim10 = 10000u;
     if (p.idle >= off) {
@@ -93,7 +97,7 @@ void power_tick(void)
         p.level = 0;
     } else if (p.idle >= dim) {
         p.level = 10;
-    } else if (p.idle >= dim10 && dim10 < dim) {
+    } else if (!held && p.idle >= dim10 && dim10 < dim) {
         p.level = 25;
     } else {
         p.level = 100;

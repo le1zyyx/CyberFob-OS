@@ -20,7 +20,9 @@ void shell_menu(void);                                  /* open the launcher fro
 void shell_home(void);                                  /* back to the watchface */
 void shell_updating(void);                              /* "Обновление" over everything, held lit */
 int64_t shell_local_time(void);
-void shell_battery(int percent, bool charging);
+void shell_battery(int percent, int state);             /* BAT_* from battery.h */
+int shell_battery_state(void);
+bool shell_wants_gyro(void);                            /* the open app reads it; otherwise the host keeps it off */
 int shell_battery_level(bool *charging);
 const char *shell_battery_text(void);
 lv_draw_buf_t *shell_icon(int icon);
@@ -51,7 +53,7 @@ typedef struct {
     bool (*button)(int id);
     void (*button_up)(int id);
     bool vertical;  /* the app uses vertical drags itself: no swipe-down back */
-    bool awake;     /* there to be looked at: never fall asleep while it is open */
+    int awake;      /* s without a touch before the screen may sleep; it stays open meanwhile. 0: the usual timeout, then home */
     const char *group;
 } app_t;
 
