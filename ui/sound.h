@@ -13,6 +13,7 @@ enum {
     SFX_LOSE,   /* a soft descending pair */
     SFX_ALARM,  /* the alarm: a calm ascending phrase, never harsh */
     SFX_NOTIFY, /* a new notification */
+    SFX_NOTE1, SFX_NOTE2, SFX_NOTE3, SFX_NOTE4, /* the four lights of Simon */
     SFX_COUNT
 };
 

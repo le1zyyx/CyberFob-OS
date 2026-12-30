@@ -1,6 +1,7 @@
 /* Apps that live outside apps.c: the tools and the games. Registered in the app table. */
 #pragma once
 #include "alarms.h"
+#include "game.h"
 #include "lvgl.h"
 
 /* What the tools remember, one blob in flash. Append only: a shorter saved one is read too, the rest is zero. */
@@ -10,6 +11,7 @@ typedef struct {
     uint8_t pass_len, pass_set, alarms, spare;
     int32_t timer_s;
     alarm_t alarm[ALARMS];
+    games_keep_t games;
 } tools_keep_t;
 void tools_keep(tools_keep_t *k);
 void tools_restore(const tools_keep_t *k);
@@ -66,6 +68,8 @@ void g_pong_open(lv_obj_t *scr);
 void g_pong_close(void);
 void g_decide_open(lv_obj_t *scr);
 void g_decide_close(void);
+void g_xo_open(lv_obj_t *scr);
+void g_xo_close(void);
 void g_c4_open(lv_obj_t *scr);
 void g_c4_close(void);
 void g_duel_open(lv_obj_t *scr);

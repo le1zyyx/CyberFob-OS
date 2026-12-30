@@ -64,6 +64,11 @@ static void compose(phrase_t *p, int id)
         add(p, 392, 370, .13f, .03f, .10f, 1);
         add(p, 294, 262, .24f, 0, .09f, 1);
         break;
+    case SFX_NOTE1: case SFX_NOTE2: case SFX_NOTE3: case SFX_NOTE4: { /* a chord, note by note: none sounds wrong next to another */
+        static const float f[4] = {523.25f, 659.25f, 783.99f, 1046.50f};
+        add(p, f[id - SFX_NOTE1], f[id - SFX_NOTE1], .22f, 0, .12f, 0);
+        break;
+    }
     case SFX_NOTIFY:
         add(p, 1046, 1046, .09f, .04f, .09f, 0);
         add(p, 1318, 1318, .14f, 0, .08f, 0);
@@ -93,7 +98,7 @@ bool sound_busy(void) { return s.pending >= 0 || s.i < s.cur.count; }
 
 const char *sound_name(int id)
 {
-    static const char *const names[SFX_COUNT] = {"tap", "tick", "pop", "ok", "err", "win", "lose", "alarm", "notify"};
+    static const char *const names[SFX_COUNT] = {"tap", "tick", "pop", "ok", "err", "win", "lose", "alarm", "notify", "note1", "note2", "note3", "note4"};
     return id >= 0 && id < SFX_COUNT ? names[id] : "";
 }
 

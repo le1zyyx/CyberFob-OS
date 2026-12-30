@@ -640,8 +640,6 @@ static void close_app(void)
     state_text[0] = 0;
 }
 
-static void game_exit_cb(lv_event_t *e) { (void)e; shell_menu(); }
-
 static void open_app(int i)
 {
     if (sh.style == MENU_LIST && group_owner(i)) { /* the list turns into the group */
@@ -669,20 +667,12 @@ static void open_app(int i)
     lv_obj_add_event_cb(sh.app_scr, app_touch, LV_EVENT_SCROLL_BEGIN, NULL);
     lv_obj_add_event_cb(sh.app_scr, app_touch, LV_EVENT_SCROLL, NULL);
     apps[i].open(sh.app_scr);
-    if (apps[i].group && !strcmp(apps[i].group, "games")) {
-        lv_obj_t *x = th_button(sh.app_scr, LV_SYMBOL_CLOSE, false, game_exit_cb);
-        lv_obj_set_size(x, 56, 48);
-        lv_obj_align(x, LV_ALIGN_TOP_MID, 0, 4); /* the games keep y < 54 free for it */
-        lv_obj_set_style_bg_color(x, lv_color_hex(0x141414), 0);
-        lv_obj_set_style_bg_opa(x, LV_OPA_80, 0);
-        lv_obj_move_foreground(x);
-    }
     if (TH_TERMINAL) { /* the hints say how back works */
         go(sh.app_scr, true, false);
         if (old) lv_obj_delete_async(old);
         return;
     }
-    if (apps[i].vertical || apps[i].group) { go(sh.app_scr, true, old != NULL); return; } /* no pull-down, or a button instead */
+    if (apps[i].vertical || apps[i].group) { go(sh.app_scr, true, old != NULL); return; } /* no pull-down, or a key instead (game.c) */
     lv_obj_t *pill = lv_obj_create(sh.app_scr); /* "pull down to go back" handle */
     lv_obj_remove_style_all(pill);
     lv_obj_set_size(pill, 44, 5);

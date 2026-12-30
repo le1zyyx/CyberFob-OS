@@ -499,6 +499,7 @@ void tools_keep(tools_keep_t *k)
     memset(k, 0, sizeof *k);
     k->pass_len = (uint8_t)pw.len, k->pass_set = (uint8_t)pw.set;
     timers_keep(k);
+    games_keep(&k->games);
 }
 
 void tools_restore(const tools_keep_t *k)
@@ -506,4 +507,5 @@ void tools_restore(const tools_keep_t *k)
     if (k->pass_len >= 4 && k->pass_len <= 24) pw.len = k->pass_len;
     if (k->pass_set >= 1 && k->pass_set <= 7) pw.set = k->pass_set;
     timers_restore(k);
+    games_restore(&k->games);
 }

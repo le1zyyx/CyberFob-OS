@@ -117,47 +117,173 @@ for a in APPS:
 img, st, state, _ = run("0:ogames", 1.4, "games_menu")
 check("the games list opens", st["screen"] == "menu", st)
 
-# ---------- the games take input ----------
+# ---------- the games ----------
+def word(state, key):
+    m = re.search(r"\b" + key + r"=(\S+)", state)
+    return m.group(1) if m else None
+def tap(t, x, y, hold=0.05):
+    return f" {t:.2f}:d{x},{y} {t + hold:.2f}:u"
+def swipe(t, dx, dy, x=233, y=233):
+    return f" {t:.2f}:d{x},{y} {t + 0.05:.2f}:m{x + dx // 3},{y + dy // 3} {t + 0.1:.2f}:m{x + dx},{y + dy} {t + 0.15:.2f}:u"
+FOOT, TOP, MAIN, LEFT, RIGHT = (233, 417), (233, 28), (233, 260), (160, 334), (305, 334) # the frame's keys
+
+# the frame: before the first move, pause, restart, the end, the way out
+_, st, state, _ = run("0:oflappy", 3, "g_ready")
+check("games: nothing moves before the first touch", word(state, "phase") == "ready" and between(state, "over") == 0, state)
+_, st, _, _ = run("0:oflappy" + tap(0.5, *TOP), 1.5, "g_x")
+check("games: the cross goes out before a game begins", st["screen"] == "menu", st)
+FLY = "0:oflappy" + tap(0.5, 233, 300)
+_, _, up, _ = run("0:oflappy 0.5:d233,300", 0.66, "g_press")
+_, _, was, _ = run("0:oflappy", 0.66, "g_still")
+check("orbit: it jumps on the press, with the finger still down", between(up, "y") < between(was, "y") - 10, (up, was))
+_, _, p1, _ = run(FLY + " 0.8:P", 1.2, "g_p1")
+_, _, p2, _ = run(FLY + " 0.8:P", 4, "g_p2")
+check("games: the top button pauses", word(p1, "phase") == "paused" and p1 == p2, (p1, p2))
+_, _, p3, _ = run(FLY + tap(0.8, *TOP), 4, "g_p3")
+check("games: so does the key on the screen", word(p3, "phase") == "paused", p3)
+_, _, state, _ = run(FLY + " 0.8:P" + tap(1.2, *MAIN), 4, "g_goon")
+check("games: after a pause it waits for the finger", word(state, "phase") == "ready" and between(state, "over") == 0, state)
+_, _, state, _ = run(FLY + " 0.8:P" + tap(1.2, *MAIN) + tap(1.6, 233, 300), 4, "g_goon2")
+check("games: and then goes on", between(state, "over") == 1, state)
+_, _, state, _ = run(FLY + " 0.8:P" + tap(1.2, *LEFT), 2, "g_restart")
+check("games: restart begins from the start", word(state, "phase") == "ready" and between(state, "y") == between(was, "y"), state)
+_, st, _, _ = run(FLY + " 0.8:P" + tap(1.2, *RIGHT), 2, "g_exit")
+check("games: exit goes to the list", st["screen"] == "menu", st)
+_, _, state, _ = run(FLY, 4, "g_over")
+check("games: a crash ends it", word(state, "phase") == "over", state)
+_, _, state, _ = run(FLY + tap(3.5, *MAIN), 4.5, "g_again")
+check("games: play again", word(state, "phase") == "ready" and between(state, "over") == 0, state)
+_, st, _, _ = run(FLY + tap(3.5, *RIGHT), 4.5, "g_over_exit")
+check("games: exit after the end", st["screen"] == "menu", st)
+_, _, state, _ = run("0:L2 0:oflappy" + tap(0.5, 233, 300) + " 0.7:C1", 1.5, "g_call")
+check("games: a call pauses", word(state, "phase") == "paused", state)
+_, st, state, _ = run("0:opong" + tap(0.5, 100, 233) + " 1:P" + tap(1.4, *MAIN) + tap(1.8, 100, 233), 2.5, "g_pong_on")
+check("ping-pong: goes on after a pause", word(state, "phase") == "play", state)
+
+# modes and bests are remembered
+_, _, state, _ = run("0:osnake" + tap(0.5, *FOOT) + tap(0.8, *FOOT) + " 1.2:B 1.6:osnake", 2.2, "g_mode")
+check("games: the mode is remembered", between(state, "mode") == 2, state)
+X_WINS = tap(0.8, 137, 137) + tap(1.1, 137, 233) + tap(1.4, 233, 137) + tap(1.7, 233, 233) + tap(2.0, 329, 137)
+_, _, state, _ = run("0:oxo" + tap(0.5, *FOOT) + X_WINS, 2.6, "xo_win")
+check("tic-tac-toe: three in a line wins", between(state, "won") == 0 and word(state, "phase") == "over", state)
+_, _, state, _ = run("0:oxo" + tap(0.5, *FOOT) + X_WINS + tap(2.5, *FOOT), 3, "xo_again")
+check("tic-tac-toe: play again", between(state, "marks") == 0 and word(state, "phase") == "ready" and between(state, "mode") == 1, state)
+CELL = [(137 + 96 * (i % 3), 140 + 96 * (i // 3)) for i in range(9)]
+_, _, state, _ = run("0:oxo" + tap(0.4, *FOOT) + "".join(tap(0.7 + 0.25 * k, *CELL[c]) for k, c in enumerate((0, 1, 2, 4, 3, 5, 7, 6, 8))), 3.4, "xo_draw")
+check("tic-tac-toe: a full board is a draw", between(state, "draw") == 1 and between(state, "marks") == 9 and word(state, "phase") == "over", state)
+_, _, state, _ = run("0:oxo" + "".join(tap(0.3 + 0.2 * k, *FOOT) for k in range(3)) +
+                     "".join(tap(1.1 + 0.25 * k, *CELL[c]) for k, c in enumerate((0, 1, 4, 2, 5, 3, 7))), 3.2, "xo_three")
+check("tic-tac-toe: with three marks the fourth takes the first away", between(state, "marks") == 6 and between(state, "won") == -1, state)
 _, st, state, _ = run("0:oxo 0.4:d233,233 0.5:u", 0.9, "xo_tap")
 check("tic-tac-toe: a tap places the mark", between(state, "turn") == 1 and between(state, "marks") == 1, state)
 _, st, state, _ = run("0:oxo 0.4:d233,233 0.5:u", 2.0, "xo_reply")
-check("tic-tac-toe: the chip answers", between(state, "marks") == 2 and between(state, "turn") == 0, state)
-_, st, state, _ = run("0:oxo 0.4:d233,137 0.5:u", 0.9, "xo_other")
-check("tic-tac-toe: another cell is playable", between(state, "marks") == 1 and between(state, "turn") == 1, state)
+check("tic-tac-toe: the watch answers", between(state, "marks") == 2 and between(state, "turn") == 0, state)
+_, st, state, _ = run("0:oxo 0.4:d233,233 0.5:u 0.7:B 1.2:oxo", 2.4, "xo_kept")
+check("tic-tac-toe: left while the watch thinks, it answers when opened again", between(state, "marks") == 2, state)
+_, st, state, _ = run("0:oxo 0.4:d233,233 0.5:u 0.7:P" + tap(1.8, *MAIN), 2.4, "xo_paused")
+check("tic-tac-toe: a pause while the watch thinks", between(state, "marks") == 2 and word(state, "phase") == "play", state)
 
-_, st, state, _ = run("0:omines 0.8:d233,117 0.95:u", 1.8, "mines_tap")
-check("minesweeper: the first tap is safe", between(state, "over") == 0 and between(state, "left") > 0, state)
+# 2048
+MOVES = "".join(swipe(0.5 + 0.25 * k, *((-90, 0), (0, 90), (90, 0), (0, 90))[k % 4]) for k in range(12))
+_, st, state, _ = run("0:og2048" + MOVES, 4, "g2048")
+check("2048: swipes join tiles", between(state, "score") > 0 and between(state, "best") == between(state, "score") and word(state, "phase") == "play", state)
+_, st, kept, _ = run("0:og2048" + MOVES + " 4:B 4.5:og2048", 5.5, "g2048_kept")
+check("2048: the game is still there after going out", kept == state, (state, kept))
+a, _, held, _ = run("0:og2048 0.5:d233,233 0.55:m200,233 0.6:m140,233 0.65:m140,300 0.7:m140,340", 1.2, "g2048_held")
+b, _, once, _ = run("0:og2048 0.5:d233,233 0.55:m200,233 0.6:m140,233", 1.2, "g2048_once")
+check("2048: moves before the finger leaves, once a swipe", digest(a) == digest(b) and word(held, "phase") == "play", (held, once))
 
-_, st, state, _ = run("0:oc4 0.8:d233,300 0.95:u", 1.8, "c4_tap")
-check("connect four: a tap drops a disc", between(state, "moves") == 1 and between(state, "won") == 0, state)
+# mines
+def mine(x, y): return 110 + 49 * x, 114 + 49 * y
+_, st, state, _ = run("0:omines" + tap(0.6, *mine(2, 2)), 1.8, "mines_tap")
+check("mines: the first tap is safe", between(state, "over") == 0 and word(state, "phase") == "play", state)
+_, st, state, _ = run("0:omines" + tap(0.6, *mine(2, 2), 0.7), 1.8, "mines_hold")
+check("mines: a long press sets a flag", between(state, "left") == 5 and between(state, "opened") == 0, state)
+_, st, state, _ = run("0:omines" + tap(0.4, *FOOT) + tap(0.6, *mine(2, 2)) + tap(0.9, *mine(3, 2)) + tap(1.2, *mine(3, 2)), 1.8, "mines_flag")
+check("mines: the Flag key sets and takes flags", between(state, "left") == 5, state)
+for seed in range(1, 7): # every closed cell in turn: it ends with a mine or with a win
+    _, st, state, _ = run(f"0:omines 0.2:r{seed}" + "".join(tap(0.4 + 0.1 * i, *mine(i % 6, i // 6), 0.05) for i in range(36)), 4.4, "mines_all")
+    check(f"mines: the game ends, board {seed}", between(state, "over") in (1, 2) and word(state, "phase") == "over", state)
 
-_, st, state, _ = run("0:og2048 0.6:d233,300 0.75:m233,170 0.95:u", 2.0, "g2048_swipe")
-check("2048: the board still has tiles", between(state, "max") in (2, 4, 8, 16, 32, 64, 128, 256, 512, 1024, 2048), state)
-check("2048: the score is a number", between(state, "score") is not None, state)
+# blocks
+DROP = " 0.5:d147,390 0.55:m147,360 0.6:m190,300 0.7:m233,300"
+_, st, state, _ = run("0:oblock" + DROP, 1, "block_hold")
+check("blocks: a piece is held", between(state, "drag") == 0 and between(state, "score") == 0, state)
+_, st, state, _ = run("0:oblock" + DROP + " 0.8:u", 1.2, "block_drop")
+check("blocks: let go on the board, it stays", between(state, "left") == 2 and between(state, "score") > 0, state)
+_, st, state, _ = run("0:oblock" + DROP + " 0.75:m30,120 0.8:u", 1.2, "block_miss")
+check("blocks: let go beside it, it goes back", between(state, "left") == 3 and between(state, "score") == 0, state)
+SPOTS = [(x, y) for y in range(160, 420, 33) for x in range(118, 364, 33)] # everywhere, until nothing fits
+ev = "".join(f" {0.4 + 0.1 * i:.2f}:d{147 + 86 * ((i // 7) % 3)},390 {0.43 + 0.1 * i:.2f}:m{SPOTS[(i * 11) % len(SPOTS)][0]},{SPOTS[(i * 11) % len(SPOTS)][1]} {0.48 + 0.1 * i:.2f}:u" for i in range(900))
+_, st, state, _ = run("0:oblock" + ev, 92, "block_end", fps=50)
+check("blocks: with no more room the game ends", word(state, "phase") == "over" and between(state, "done") == 1 and between(state, "best") > 0, state)
 
+# four in a row
+_, st, state, _ = run("0:oc4" + tap(0.8, 233, 300), 1.05, "c4_tap")
+check("four in a row: a tap drops a disc", between(state, "moves") == 1, state)
+_, st, state, _ = run("0:oc4" + tap(0.8, 233, 300), 3, "c4_reply")
+check("four in a row: the watch answers", between(state, "moves") == 2 and between(state, "turn") == 0, state)
+_, st, state, _ = run("0:oc4 0.8:d95,300 0.85:m140,300 0.9:m233,300 0.95:m233,60 1:u", 1.4, "c4_away")
+check("four in a row: the finger may leave without a move", between(state, "moves") == 0, state)
+def cols(order, t=0.8, d=0.6): return "".join(tap(t + d * i, 95 + 46 * int(c), 300) for i, c in enumerate(order))
+_, st, state, _ = run("0:oc4" + tap(0.4, *FOOT) + cols("0101010"), 5.4, "c4_win")
+check("four in a row: four in a column win", between(state, "won") == 1 and word(state, "phase") == "over", state)
+_, st, state, _ = run("0:oc4" + tap(0.4, *FOOT) + cols("00112233445566", 0.8), 10, "c4_two")
+check("four in a row: two friends play on", between(state, "mode") == 1 and between(state, "moves") >= 7, state)
+_, st, state, _ = run("0:oc4" + tap(0.8, 233, 300) + " 0.9:B 1.4:oc4", 3.5, "c4_kept")
+check("four in a row: left while a disc falls, the game goes on", between(state, "moves") == 2 and between(state, "turn") == 0, state)
+
+# snake
+_, st, state, _ = run("0:osnake" + swipe(0.5, 0, -60), 1.2, "snake_up")
+check("snake: a swipe turns it", between(state, "dy") == -1 and between(state, "alive") == 1, state)
+_, st, state, _ = run("0:osnake" + swipe(0.5, -60, 0), 1.2, "snake_left")
+check("snake: the first swipe may go back", between(state, "dx") == -1 and between(state, "alive") == 1, state)
+_, st, state, _ = run("0:osnake" + swipe(0.5, 60, 0) + swipe(0.9, -60, 0), 1.6, "snake_back")
+check("snake: later it cannot turn into itself", between(state, "dx") == 1 and between(state, "alive") == 1, state)
+_, st, state, _ = run("0:osnake 0.5:d233,233 0.55:m233,190 0.6:m190,190", 1.6, "snake_two")
+check("snake: two turns in one stroke", between(state, "dx") == -1 and between(state, "alive") == 1, state)
+_, st, state, _ = run("0:osnake" + swipe(0.5, 60, 0), 12, "snake_open")
+check("snake: without walls it comes out on the other side", between(state, "alive") == 1, state)
+_, st, state, _ = run("0:osnake" + tap(0.3, *FOOT) + swipe(0.7, 60, 0), 6, "snake_walls")
+check("snake: a wall ends it", between(state, "alive") == 0 and word(state, "phase") == "over", state)
+
+# simon: watch the row, repeat it
+PADS = ((150, 160), (310, 160), (150, 320), (310, 320))
+_, st, state, _ = run("0:osimon" + tap(0.5, 233, 430), 2.4, "simon_show")
+first = between(state, "next")
+check("simon: shows the first light, then waits", between(state, "showing") == 0 and first in (0, 1, 2, 3), state)
+_, st, state, _ = run("0:osimon" + tap(0.5, 233, 430) + tap(2.4, *PADS[first]), 5, "simon_two")
+check("simon: right, and the row grows", between(state, "len") == 2 and between(state, "best") == 1 and between(state, "showing") == 0, state)
+_, st, state, _ = run("0:osimon" + tap(0.5, 233, 430) + tap(2.4, *PADS[first ^ 1]), 3, "simon_wrong")
+check("simon: a wrong light ends it", word(state, "phase") == "over", state)
+
+# ping-pong
+_, st, still, _ = run("0:opong", 5, "pong_wait")
+check("ping-pong: waits for the first touch", "0:0" in still and word(still, "phase") == "ready", still)
+_, st, state, _ = run("0:opong 0.5:d100,140", 0.9, "pong_bat")
+check("ping-pong: the bat goes to the finger", abs(between(state, "me") - 52) <= 2, state)
+_, st, state, _ = run("0:opong 0.5:d100,120", 30, "pong_end")
+check("ping-pong: ends at five", re.search(r"pong \d:5 ", state) and word(state, "phase") == "over", state)
+
+# duel: the players take turns
+_, st, state, _ = run("0:oduel" + tap(0.5, 233, 233) + tap(0.9, 233, 233), 1.4, "duel_early")
+check("duel: too early costs the turn", word(state, "step") == "shown" and between(state, "got") == 999, state)
+t = 1.0
+while t < 5 and word(run("0:oduel 0.3:r3" + tap(0.5, 233, 233), t, "duel_when")[2], "step") != "go":
+    t += 0.1
+_, st, state, _ = run("0:oduel 0.3:r3" + tap(0.5, 233, 233) + tap(t + 0.2, 233, 233), t + 0.6, "duel_time")
+check("duel: measures the time", 150 <= between(state, "got") <= 400 and between(state, "best") == between(state, "got"), state)
+TURN = "".join(tap(0.5 + 1.6 * i, 233, 233) + tap(0.8 + 1.6 * i, 233, 233) + tap(1.6 + 1.6 * i, 233, 233) for i in range(6))
+_, st, state, _ = run("0:oduel" + TURN, 2.4, "duel_next")
+check("duel: then it is the other player's turn", between(state, "who") == 1 and between(state, "round") == 0, state)
+_, st, state, _ = run("0:oduel" + TURN, 11, "duel_end")
+check("duel: three rounds each", word(state, "phase") == "over" and "sums=2997:2997" in state, state)
+
+# the toys
 _, st, state, _ = run("0:oeight 0.8:d233,233 0.95:u", 2.4, "eight_tap")
-check("8-ball: a tap gives an answer", st["screen"] == "eight", st)
-
-_, st, state, _ = run("0:odecide 0.8:d233,300 0.95:u", 4.0, "decide_spin")
-check("yes/no wheel lands on yes or no", "result=yes" in state or "result=no" in state, state)
-
-_, st, state, _ = run("0:oduel 0.8:d233,90 1.0:u", 2.0, "duel_tap")
-check("reaction duel: a press is counted", st["screen"] == "duel", st)
-
-_, st, state, _ = run("0:osnake 0.8:d300,233 0.95:u", 2.0, "snake_turn")
-check("snake: the tap turns it and it lives", between(state, "alive") == 1 and between(state, "len") >= 3, state)
-
-_, st, state, _ = run("0:oflappy 0.8:d233,233 0.95:u", 2.4, "flappy_tap")
-check("orbit: a tap makes it fly", st["screen"] == "flappy", state)
-
-_, st, state, _ = run("0:opong 0.8:d233,300 0.95:u", 2.4, "pong_touch")
-check("pong: the paddle answers the finger", st["screen"] == "pong" and between(state, "over") in (0, 1), state)
-
-_, st, state, _ = run("0:osimon 0.8:d233,300 0.95:u", 2.4, "simon_tap")
-check("simon says: a pad press is taken", between(state, "playing") in (0, 1), state)
-
-_, st, state, _ = run("0:oblock", 2.0, "block_open")
-check("block blast: a board is dealt", between(state, "done") == 0 and between(state, "left") > 0, state)
+check("8-ball: a tap gives an answer", st["screen"] == "eight" and "says=" in state, state)
+answers = [word(run(f"0:odecide 0.3:r{r} 0.5:d233,300 0.6:u", 3, "decide")[2], "result") for r in range(1, 13)]
+check("yes or no: both come", set(answers) == {"yes", "no"}, answers)
 
 # ---------- sleep, wake, apps that stay awake longer ----------
 img, st, _, _ = run("", 32, "sleep_idle", fps=10)
@@ -169,6 +295,8 @@ _, st, _, _ = run("0:oblock", 32, "awake_game", fps=10)
 check("a game keeps the screen longer than the watch face", int(st["display"]) > 0 and st["asleep"] == "0", st)
 _, st, _, _ = run("0:oblock", 125, "idle_game", fps=10)
 check("a forgotten game lets the screen sleep and stays open", st["display"] == "0" and st["screen"] == "block", st)
+_, st, state, _ = run("0:osimon 0.5:d233,430 0.55:u", 125, "idle_simon", fps=10)
+check("a game is paused when the screen goes dark", st["display"] == "0" and word(state, "phase") == "paused", (st, state))
 _, st, _, _ = run("0:W", 45, "walk_sleep", fps=20)
 check("walking does not keep the screen on", st["display"] == "0" and int(st["steps"]) > 40, st)
 _, st, _, _ = run("0:oqr", 32, "awake_tool", fps=10)
@@ -399,6 +527,13 @@ for t in range(8):
              clean(f"theme {t} hidden password", f"0:H{t} 0.2:opass 0.5:d233,106 0.55:u"),
              clean(f"theme {t} long password", f"0:H{t} 0.2:opass 0.5:d200,202 0.55:m230,202 0.6:m400,202 0.65:u"),
              clean(f"theme {t} silent", f"0:H{t} 0.2:odisplay 0.5:d380,220 0.55:m300,220 0.6:m20,220 0.65:u")]
+    good += [clean(f"theme {t} {g} paused", f"0:H{t} 0.2:o{g}" + tap(0.6, 233, 233) + swipe(0.8, 90, 0) + " 1.2:P", 1.6) for g in ("g2048", "snake", "flappy", "pong", "xo")]
+    good += [clean(f"theme {t} mode {k} of {g}", f"0:H{t} 0.2:o{g}" + "".join(tap(0.4 + 0.2 * i, *FOOT) for i in range(k)), 1.6)
+             for g, k in (("snake", 1), ("snake", 2), ("snake", 3), ("pong", 1), ("pong", 2), ("xo", 1), ("xo", 2), ("xo", 3), ("c4", 1), ("duel", 1))]
+    good += [clean(f"theme {t} orbit ends", f"0:H{t} 0.2:oflappy" + tap(0.6, 233, 300), 3.5),
+             clean(f"theme {t} tic-tac-toe ends", f"0:H{t} 0.2:oxo" + tap(0.5, *FOOT) + X_WINS, 2.6),
+             clean(f"theme {t} duel, too early", f"0:H{t} 0.2:oduel" + tap(0.5, 233, 233) + tap(0.9, 233, 233)),
+             clean(f"theme {t} duel ends", f"0:H{t} 0.2:oduel" + TURN, 11)]
     good += [clean(f"theme {t} settings {p}", f"0:H{t} " + page(p), 1.4) for p in ROW]
     good += [clean(f"theme {t} settings, the end", f"0:H{t} 0.2:osettings 0.5:d233,350 0.55:m233,300 0.6:m233,150 0.65:m233,20 0.7:u", 2.5)]
     check(f"theme {t}: clean text on all screens", all(good))
@@ -430,15 +565,8 @@ _, _, state, _ = run("0:w-12 0.2:oweather", 1.4, "weather_data")
 check("weather: shows what came", "has=1 temp=-12 hours=4" in state, state)
 
 for x, y in ((0, 0), (2, 2), (5, 5), (3, 1), (1, 4)):
-    _, st, state, _ = run(f"0:omines 0.5:d{108 + 50 * x},{121 + 50 * y} 0.6:u", 1.2, "mines_open")
-    check(f"minesweeper: opens from cell {x},{y}", st["screen"] == "mines" and between(state, "over") in (0, 1), state)
-
-for seed, c in ((56, 14), (94, 20), (186, 20)): # boards with a big empty area: they overran the list of cells to open
-    try:
-        _, st, _, _ = run(f"0:omines 0.4:r{seed} 0.5:d{108 + 50 * (c % 6)},{121 + 50 * (c // 6)} 0.6:u", 0.8, "mines_big")
-        check(f"minesweeper: a big empty area opens, board {seed}", st["screen"] == "mines", st)
-    except subprocess.CalledProcessError as e:
-        check(f"minesweeper: a big empty area opens, board {seed}", False, e.returncode)
+    _, st, state, _ = run("0:omines" + tap(0.5, *mine(x, y)), 1.2, "mines_open")
+    check(f"mines: opens from cell {x},{y}", between(state, "opened") == 1 and between(state, "over") in (0, 1), state)
 
 # motion: screens and faces move as pictures, and at the end the live one is there
 def same(name, events, still, secs=2.5):

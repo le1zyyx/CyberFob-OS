@@ -6,6 +6,7 @@
 #include "power.h"
 #include "profile.h"
 #include "extra.h"
+#include "game.h"
 #include "shell.h"
 #include "theme.h"
 #include "sound.h"
@@ -379,243 +380,6 @@ static bool jolt(float ax, float ay, float az, float dt, float *rest)
     return true;
 }
 
-/* ================= endless noughts and crosses: three marks each, the fourth takes the oldest away ================= */
-/* Against the chip (you are X and start, it is O) or with a friend, passing it over. The mark that goes next is shown faint.
-   No draws: someone wins sooner or later. */
-
-typedef struct { uint8_t b[9]; int8_t q[2][3]; uint8_t n[2]; } xo_t;
-
-static struct {
-    xo_t st;
-    lv_obj_t *x[9][2], *o[9], *status, *chips[3];
-    lv_timer_t *think;
-    int turn, won, line, mode, wins[2][2]; /* mode 0: against the chip, 1: with a friend; wins per mode */
-    bool endless, draw;
-} xo;
-
-static const uint8_t xo_lines[8][3] = {{0, 1, 2}, {3, 4, 5}, {6, 7, 8}, {0, 3, 6}, {1, 4, 7}, {2, 5, 8}, {0, 4, 8}, {2, 4, 6}};
-
-static void xo_place(xo_t *s, int p, int c)
-{
-    if (!xo.endless) { /* classic: standard 3x3, all 9 cells playable */
-        if (c < 0 || c > 8 || s->b[c]) return;
-        s->b[c] = (uint8_t)(p + 1);
-        if (s->n[p] < 3) s->q[p][s->n[p]] = (int8_t)c;
-        s->n[p]++;
-        return;
-    }
-    if (s->b[c]) return;
-    if (s->n[p] == 3) { /* the oldest goes */
-        s->b[s->q[p][0]] = 0;
-        s->q[p][0] = s->q[p][1], s->q[p][1] = s->q[p][2], s->n[p] = 2;
-    }
-    s->b[c] = (uint8_t)(p + 1), s->q[p][s->n[p]++] = (int8_t)c;
-}
-
-static int xo_line(const xo_t *s, int p) /* the winning line, or -1 */
-{
-    for (int i = 0; i < 8; i++)
-        if (s->b[xo_lines[i][0]] == p + 1 && s->b[xo_lines[i][1]] == p + 1 && s->b[xo_lines[i][2]] == p + 1) return i;
-    return -1;
-}
-
-static int xo_search(const xo_t *s, int p, int depth) /* the best the chip (1) can force, looking depth moves ahead */
-{
-    int best = p ? -100 : 100;
-    for (int c = 0; c < 9; c++) {
-        if (s->b[c]) continue;
-        xo_t t = *s;
-        xo_place(&t, p, c);
-        int v = xo_line(&t, p) >= 0 ? (p ? 50 + depth : -50 - depth) : depth ? xo_search(&t, !p, depth - 1) : 0;
-        best = p ? (v > best ? v : best) : (v < best ? v : best);
-    }
-    return best;
-}
-
-static int xo_pick(void)
-{
-    int moves[9], n = 0, best = -1000, pick = -1;
-    for (int c = 0; c < 9; c++) if (!xo.st.b[c]) moves[n++] = c;
-    for (int i = n - 1; i > 0; i--) { int j = (int)lv_rand(0, (uint32_t)i), t = moves[i]; moves[i] = moves[j], moves[j] = t; }
-    for (int i = 0; i < n; i++) {
-        xo_t t = xo.st;
-        xo_place(&t, 1, moves[i]);
-        if (xo_line(&t, 1) >= 0) return moves[i]; /* a win is never missed */
-        int v = xo_search(&t, 0, 4);
-        if (v > best) best = v, pick = moves[i];
-    }
-    if (lv_rand(0, 99) < 20) pick = moves[lv_rand(0, (uint32_t)n - 1)]; /* it slips sometimes, so it can be beaten */
-    return pick;
-}
-
-static bool xo_full(void)
-{
-    for (int c = 0; c < 9; c++)
-        if (!xo.st.b[c]) return false;
-    return true;
-}
-
-static int xo_marks(void)
-{
-    int n = 0;
-    for (int c = 0; c < 9; c++) n += xo.st.b[c] != 0;
-    return n;
-}
-
-static void xo_draw(void)
-{
-    bool ended = xo.won >= 0 || xo.draw;
-    for (int c = 0; c < 9; c++) {
-        int who = xo.st.b[c];
-        /* endless: the oldest mark of whoever moves next fades, it is the one that goes */
-        bool going = xo.endless && who && !ended && xo.st.n[who - 1] >= 3 && xo.st.q[who - 1][0] == c && who - 1 == xo.turn;
-        bool lit = xo.won >= 0 && xo.line >= 0 && (xo_lines[xo.line][0] == c || xo_lines[xo.line][1] == c || xo_lines[xo.line][2] == c);
-        lv_opa_t opa = going ? LV_OPA_30 : ended && !lit ? LV_OPA_40 : LV_OPA_COVER;
-        for (int k = 0; k < 2; k++) lv_obj_set_flag(xo.x[c][k], LV_OBJ_FLAG_HIDDEN, who != 1), lv_obj_set_style_opa(xo.x[c][k], opa, 0);
-        lv_obj_set_flag(xo.o[c], LV_OBJ_FLAG_HIDDEN, who != 2), lv_obj_set_style_opa(xo.o[c], opa, 0);
-    }
-    static const char *const win[2][2] = {{"You win", "Watch wins"}, {"X wins", "O wins"}};
-    static const char *const turn[2][2] = {{"Your turn", "Watch thinks"}, {"X turn", "O turn"}};
-    char s[64];
-    if (xo.draw) snprintf(s, sizeof s, "Draw   %d:%d", xo.wins[xo.mode][0], xo.wins[xo.mode][1]);
-    else if (xo.won >= 0) snprintf(s, sizeof s, "%s   %d:%d", win[xo.mode][xo.won], xo.wins[xo.mode][0], xo.wins[xo.mode][1]);
-    else snprintf(s, sizeof s, "%s   %d:%d", turn[xo.mode][xo.turn], xo.wins[xo.mode][0], xo.wins[xo.mode][1]);
-    lv_label_set_text(xo.status, th_label(s));
-    shell_state("xo turn=%d won=%d draw=%d marks=%d mode=%d endless=%d", xo.turn, xo.won, xo.draw, xo_marks(), xo.mode, xo.endless);
-    for (int i = 0; i < 3; i++) {
-        bool on = i == 2 ? xo.endless : i == xo.mode;
-        lv_obj_set_style_bg_opa(xo.chips[i], on ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-        lv_obj_set_style_border_width(xo.chips[i], on ? 0 : 2, 0);
-        lv_obj_set_style_text_color(lv_obj_get_child(xo.chips[i], 0), lv_color_hex(on ? th->bg : th->dim), 0);
-    }
-}
-
-static void xo_end(int p)
-{
-    if (p < 0) {
-        xo.draw = true, xo.line = -1;
-        sound_play(SFX_TICK);
-        return;
-    }
-    xo.won = p, xo.line = xo_line(&xo.st, p), xo.wins[xo.mode][p]++;
-    shell_state("xo turn=%d won=%d marks=%d mode=%d endless=%d", xo.turn, xo.won, xo_marks(), xo.mode, xo.endless);
-    sound_play(xo.mode || p == 0 ? SFX_WIN : SFX_LOSE);
-}
-
-static void xo_chip(lv_timer_t *t)
-{
-    (void)t;
-    xo.think = NULL;
-    xo_place(&xo.st, 1, xo_pick());
-    sound_play(SFX_TICK);
-    if (xo_line(&xo.st, 1) >= 0) xo_end(1);
-    else if (xo_full()) xo_end(-1);
-    else xo.turn = 0;
-    xo_draw();
-}
-
-static void xo_new(void)
-{
-    memset(&xo.st, 0, sizeof xo.st);
-    xo.turn = 0, xo.won = -1, xo.line = -1, xo.draw = false;
-    xo_draw();
-}
-
-static void xo_tap(lv_event_t *e)
-{
-    (void)e;
-    if (xo.won >= 0 || xo.draw) { xo_new(); return; }
-    if (xo.turn && !xo.mode) return; /* the chip's move */
-    lv_point_t p;
-    lv_indev_get_point(lv_indev_active(), &p);
-    int cx = (p.x - (SCR / 2 - 144)) / 96, cy = (p.y - (SCR / 2 - 144)) / 96;
-    if (p.x < SCR / 2 - 144 || p.y < SCR / 2 - 144 || cx > 2 || cy > 2) return;
-    int c = cy * 3 + cx;
-    if (xo.st.b[c]) return;
-    int me = xo.mode ? xo.turn : 0;
-    xo_place(&xo.st, me, c);
-    sound_play(SFX_TICK);
-    if (xo_line(&xo.st, me) >= 0) xo_end(me);
-    else if (xo_full()) xo_end(-1);
-    else if (xo.mode) xo.turn = !xo.turn; /* hand it over */
-    else xo.turn = 1, xo.think = lv_timer_create(xo_chip, 550, NULL), lv_timer_set_repeat_count(xo.think, 1);
-    xo_draw();
-}
-
-static void xo_close(void)
-{
-    if (xo.think) lv_timer_delete(xo.think), xo.think = NULL;
-}
-
-static void xo_mode(lv_event_t *e)
-{
-    xo_close();
-    xo.mode = (int)(intptr_t)lv_event_get_user_data(e);
-    xo_new();
-}
-
-static void xo_variant(lv_event_t *e)
-{
-    (void)e;
-    xo_close();
-    xo.endless = !xo.endless;
-    sound_play(SFX_TICK);
-    xo_new();
-}
-
-static void xo_open(lv_obj_t *scr)
-{
-    int x0 = SCR / 2 - 144, y0 = SCR / 2 - 144;
-    uint32_t o_ink = TH_TERMINAL ? th->dim : th->accent;
-    for (int i = 1; i < 3; i++) { /* the grid */
-        th_box(scr, x0 + i * 96 - 2, y0 + 10, 4, 288 - 20, 2, th->faint);
-        th_box(scr, x0 + 10, y0 + i * 96 - 2, 288 - 20, 4, 2, th->faint);
-    }
-    static lv_point_precise_t diag[2][2] = {{{0, 0}, {48, 48}}, {{48, 0}, {0, 48}}};
-    for (int c = 0; c < 9; c++) {
-        int cx = x0 + c % 3 * 96 + 48, cy = y0 + c / 3 * 96 + 48;
-        for (int k = 0; k < 2; k++) {
-            lv_obj_t *l = xo.x[c][k] = lv_line_create(scr);
-            lv_line_set_points(l, diag[k], 2);
-            lv_obj_set_style_line_width(l, 8, 0);
-            lv_obj_set_style_line_rounded(l, th->radius > 0, 0);
-            lv_obj_set_style_line_color(l, lv_color_hex(th->text), 0);
-            lv_obj_set_pos(l, cx - 24, cy - 24);
-        }
-        lv_obj_t *o = xo.o[c] = th_box(scr, cx - 28, cy - 28, 56, 56, th->radius ? LV_RADIUS_CIRCLE : 0, th->bg);
-        lv_obj_set_style_bg_opa(o, LV_OPA_TRANSP, 0);
-        lv_obj_set_style_border_width(o, 8, 0);
-        lv_obj_set_style_border_color(o, lv_color_hex(o_ink), 0);
-    }
-    xo.status = th_text_at(scr, th->small, th->dim, "", -1, 56);
-    /* who you play with, and whether the fourth mark pushes the oldest out: two rows, the circle is narrow here */
-    static const char *const names[3] = {"Vs watch", "2 players", "3 marks"};
-    lv_obj_t *row = lv_obj_create(scr);
-    lv_obj_remove_style_all(row);
-    lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-    lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
-    lv_obj_set_style_pad_column(row, 8, 0);
-    lv_obj_align(row, LV_ALIGN_TOP_MID, 0, 372);
-    for (int i = 0; i < 3; i++) {
-        lv_obj_t *c = xo.chips[i] = lv_obj_create(i < 2 ? row : scr);
-        lv_obj_remove_style_all(c);
-        lv_obj_set_size(c, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
-        lv_obj_set_style_pad_hor(c, 12, 0);
-        lv_obj_set_style_pad_ver(c, 5, 0);
-        lv_obj_set_style_radius(c, th->radius, 0);
-        lv_obj_set_style_bg_color(c, lv_color_hex(TH_TERMINAL ? th->text : th->accent), 0);
-        lv_obj_set_style_border_color(c, lv_color_hex(th->faint), 0);
-        lv_obj_add_flag(c, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_event_cb(c, i == 2 ? xo_variant : xo_mode, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-        th_text(c, th->tiny_bold, th->dim, names[i]);
-        if (i == 2) lv_obj_align(c, LV_ALIGN_TOP_MID, 0, 412);
-    }
-    lv_obj_add_flag(scr, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(scr, xo_tap, LV_EVENT_CLICKED, NULL);
-    xo.endless = false;
-    xo_new();
-}
-
 /* ================= the magic 8 ball: shake it or tap, a triangle floats up with the answer ================= */
 
 static const char *const eight_says[] = {
@@ -650,6 +414,10 @@ static void e8_reveal(lv_anim_t *a)
     (void)a;
     lv_obj_add_flag(e8.eight, LV_OBJ_FLAG_HIDDEN);
     lv_label_set_text(e8.says, th_label(eight_says[lv_rand(0, sizeof eight_says / sizeof eight_says[0] - 1)]));
+    lv_point_t size; /* a short answer is written large */
+    lv_text_get_size(&size, lv_label_get_text(e8.says), th->body, 0, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+    lv_obj_set_style_text_font(e8.says, size.x <= 190 ? th->body : th->small, 0);
+    shell_state("eight says=%s", lv_label_get_text(e8.says));
     lv_obj_remove_flag(e8.tri, LV_OBJ_FLAG_HIDDEN);
     lv_anim_t b;
     lv_anim_init(&b);
@@ -727,6 +495,7 @@ static void e8_open(lv_obj_t *scr)
     lv_obj_align(e8.says, LV_ALIGN_TOP_MID, 0, 26);
     lv_obj_add_flag(e8.tri, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(scr, LV_OBJ_FLAG_CLICKABLE);
+    game_exit_key(scr);
     lv_obj_add_event_cb(scr, e8_tap, LV_EVENT_CLICKED, NULL);
 }
 
@@ -761,16 +530,16 @@ const app_t apps[] = {
      .button = phone_notify_button, .vertical = true},
     {.id = "bt", .name = "Bluetooth", .icon = ICON_BT, .color = 0x0A84FF, .open = phone_bt_open, .close = phone_bt_close},
     /* the games, listed by "games" and not in the menu */
-    {.id = "g2048", .name = "2048", .icon = ICON_2048, .color = 0xFF9F0A, .open = g_2048_open, .close = g_2048_close, .awake = 120, .group = "games"},
-    {.id = "mines", .name = "Mines", .icon = ICON_MINES, .color = 0xFF453A, .open = g_mines_open, .close = g_mines_close, .awake = 120, .group = "games"},
-    {.id = "block", .name = "Blocks", .icon = ICON_BLOCKS, .color = 0x0A84FF, .open = g_block_open, .close = g_block_close, .awake = 120, .group = "games"},
-    {.id = "snake", .name = "Snake", .icon = ICON_SNAKE, .color = 0x34C759, .open = g_snake_open, .close = g_snake_close, .awake = 120, .group = "games"},
-    {.id = "simon", .name = "Simon", .icon = ICON_SIMON, .color = 0xDB34F2, .open = g_simon_open, .close = g_simon_close, .awake = 120, .group = "games"},
-    {.id = "flappy", .name = "Orbit", .icon = ICON_FLAPPY, .color = 0x30D158, .open = g_flappy_open, .close = g_flappy_close, .awake = 120, .group = "games"},
-    {.id = "pong", .name = "Ping-pong", .icon = ICON_PONG, .color = 0x0A84FF, .open = g_pong_open, .close = g_pong_close, .awake = 120, .group = "games"},
-    {.id = "xo", .name = "Tic-tac-toe", .icon = ICON_XO, .color = 0x3CD3FE, .open = xo_open, .close = xo_close, .awake = 120, .group = "games"},
-    {.id = "c4", .name = "Four in a row", .icon = ICON_C4, .color = 0xFF453A, .open = g_c4_open, .close = g_c4_close, .awake = 120, .group = "games"},
-    {.id = "duel", .name = "Duel", .icon = ICON_DUEL, .color = 0xFFD600, .open = g_duel_open, .close = g_duel_close, .awake = 120, .group = "games"},
+    {.id = "g2048", .name = "2048", .icon = ICON_2048, .color = 0xFF9F0A, .open = g_2048_open, .close = g_2048_close, .button = game_button, .awake = 120, .group = "games"},
+    {.id = "mines", .name = "Mines", .icon = ICON_MINES, .color = 0xFF453A, .open = g_mines_open, .close = g_mines_close, .button = game_button, .awake = 120, .group = "games"},
+    {.id = "block", .name = "Blocks", .icon = ICON_BLOCKS, .color = 0x0A84FF, .open = g_block_open, .close = g_block_close, .button = game_button, .awake = 120, .group = "games"},
+    {.id = "snake", .name = "Snake", .icon = ICON_SNAKE, .color = 0x34C759, .open = g_snake_open, .close = g_snake_close, .button = game_button, .awake = 120, .group = "games"},
+    {.id = "simon", .name = "Simon", .icon = ICON_SIMON, .color = 0xDB34F2, .open = g_simon_open, .close = g_simon_close, .button = game_button, .awake = 120, .group = "games"},
+    {.id = "flappy", .name = "Orbit", .icon = ICON_FLAPPY, .color = 0x30D158, .open = g_flappy_open, .close = g_flappy_close, .button = game_button, .awake = 120, .group = "games"},
+    {.id = "pong", .name = "Ping-pong", .icon = ICON_PONG, .color = 0x0A84FF, .open = g_pong_open, .close = g_pong_close, .button = game_button, .awake = 120, .group = "games"},
+    {.id = "xo", .name = "Tic-tac-toe", .icon = ICON_XO, .color = 0x3CD3FE, .open = g_xo_open, .close = g_xo_close, .button = game_button, .awake = 120, .group = "games"},
+    {.id = "c4", .name = "Four in a row", .icon = ICON_C4, .color = 0xFF453A, .open = g_c4_open, .close = g_c4_close, .button = game_button, .awake = 120, .group = "games"},
+    {.id = "duel", .name = "Duel", .icon = ICON_DUEL, .color = 0xFFD600, .open = g_duel_open, .close = g_duel_close, .button = game_button, .awake = 120, .group = "games"},
     {.id = "decide", .name = "Yes or no", .icon = ICON_DECIDE, .color = 0xFF9F0A, .open = g_decide_open, .close = g_decide_close, .awake = 120, .group = "games"},
     {.id = "eight", .name = "Magic 8 ball", .icon = ICON_EIGHT, .color = 0x5E5CE6, .open = e8_open, .close = e8_close, .imu = e8_imu, .button = e8_button, .awake = 120, .group = "games"},
 };

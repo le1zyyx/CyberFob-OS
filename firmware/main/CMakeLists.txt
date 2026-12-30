@@ -1,6 +1,6 @@
 file(GLOB THEME_FONTS ${CMAKE_CURRENT_LIST_DIR}/../../ui/fonts/font_*_*.c)
 idf_component_register(SRCS main.c timekeep.c ble.c debug.c ../../ui/imu.c ../../ui/doodle.c ../../ui/shell.c ../../ui/apps.c
-                            ../../ui/tools.c ../../ui/games.c ../../ui/watch.c ../../ui/sound.c ../../ui/step.c
+                            ../../ui/tools.c ../../ui/game.c ../../ui/games.c ../../ui/boards.c ../../ui/rules.c ../../ui/watch.c ../../ui/sound.c ../../ui/step.c
                             ../../ui/rng.c ../../ui/power.c ../../ui/profile.c ../../ui/theme.c ../../ui/phone.c
                             ../../ui/mic.c ../../ui/battery.c ../../ui/charge.c ../../ui/clock.c ../../ui/slide.c ../../ui/controls.c
                             ../../ui/timers.c ../../ui/alarms.c ../../ui/settings.c ${THEME_FONTS}

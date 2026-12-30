@@ -4,6 +4,7 @@
 #include "clock.h"
 #include "imu.h"
 #include "rng.h"
+#include "rules.h"
 #include "step.h"
 #include <assert.h>
 #include <math.h>
@@ -139,8 +140,69 @@ static void phone_clock(void)
     assert(clock_from_cts(w, 10, unknown, 2) == utc);
 }
 
+static void rules(void)
+{
+    int8_t to[16];
+    bool grew[16];
+    uint16_t v[16] = {2, 2, 4, 0, 4, 4, 4, 4, 2, 4, 8, 16};
+    assert(r48_move(v, 0, to, grew) == 4 + 16);
+    static const uint16_t want[16] = {4, 4, 0, 0, 8, 8, 0, 0, 2, 4, 8, 16}; /* a tile made in this move does not join another one */
+    assert(!memcmp(v, want, sizeof v) && to[1] == 0 && to[2] == 1 && grew[0] && !grew[1]);
+    uint16_t still[16] = {2, 4, 0, 0};
+    assert(r48_move(still, 0, to, grew) == -1 && !r48_stuck(still));
+    static const uint16_t full[16] = {2, 4, 2, 4, 4, 2, 4, 2, 2, 4, 2, 4, 4, 2, 4, 2};
+    assert(r48_stuck(full));
+
+    uint8_t b[64] = {0};
+    bool gone[64];
+    for (int i = 0; i < blk_shape_n; i++) { /* every shape touches its sides, is at most nine cells and fits an empty board */
+        int row = 0, col = 0, n = 0;
+        for (int k = 0; k < 16; k++) if (blk_shapes[i].bits >> k & 1) row |= 1 << k / 4, col |= 1 << k % 4, n++;
+        assert(row == (1 << blk_shapes[i].h) - 1 && col == (1 << blk_shapes[i].w) - 1 && n <= 9 && blk_fits_any(b, i));
+    }
+    for (int i = 0; i < 8; i++) b[16 + i] = b[i * 8 + 3] = 1;
+    assert(blk_lines(b, gone) == 2 && gone[16] && gone[59] && !gone[0] && !blk_fits(b, 1, 2, 0) && blk_fits(b, 1, 1, 0) && !blk_fits(b, 1, 7, 0));
+
+    xo_t s = {0};
+    xo_place(&s, false, 0, 0), xo_place(&s, false, 1, 4), xo_place(&s, false, 0, 1);
+    for (uint32_t r = 0; r < 9; r++) assert(xo_pick(&s, false, r) == 2); /* it stops a line */
+    for (int first = 0; first < 9; first++) { /* two good players: always a draw */
+        xo_t g = {0};
+        xo_place(&g, false, 0, first);
+        for (int p = 1; !xo_full(&g); p = !p) {
+            xo_t m = g;
+            if (!p) for (int c = 0; c < 9; c++) m.b[c] = g.b[c] ? (uint8_t)(3 - g.b[c]) : 0; /* X thinks as O would */
+            xo_place(&g, false, p, xo_pick(&m, false, (uint32_t)first));
+            assert(xo_line(&g, 0) < 0 && xo_line(&g, 1) < 0);
+        }
+    }
+    xo_t t = {0};
+    for (int k = 0; k < 4; k++) xo_place(&t, true, 0, k * 2);
+    assert(!t.b[0] && t.b[6] == 1 && t.n[0] == 3); /* three marks: the fourth took the first */
+
+    uint8_t c[42] = {0}, win[42];
+    c[35] = c[36] = c[37] = 1;
+    assert(c4_pick(c, 2, 4, 0) == 3 && c4_pick(c, 1, 4, 5) == 3 && c4_row(c, 0) == 4); /* stops four, makes four */
+    c[38] = 1;
+    assert(c4_won(c, 36, win) && win[35] && win[38] && !win[39]);
+    static const uint8_t slope[4] = {21, 29, 37, 13};
+    memset(c, 0, sizeof c);
+    for (int i = 0; i < 3; i++) c[slope[i]] = 2;
+    assert(!c4_won(c, 29, NULL));
+    c[13] = 2, c[45 - 32] = 2; /* 13 is in the last column: no line goes round the edge */
+    assert(!c4_won(c, 13, NULL));
+    memset(c, 0, sizeof c);
+    for (int m = 0; m < 42; m++) { /* it plays itself to the end and never leaves the board */
+        int col = c4_pick(c, m % 2 + 1, 4, (uint32_t)m * 7919u), y = col < 0 ? -1 : c4_row(c, col);
+        assert(y >= 0);
+        c[y * 7 + col] = (uint8_t)(m % 2 + 1);
+        if (c4_won(c, y * 7 + col, NULL)) break;
+    }
+}
+
 int main(void)
 {
+    rules();
     kyiv();
     phone_clock();
     battery();

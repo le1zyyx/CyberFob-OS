@@ -84,10 +84,19 @@ Tried and dropped: drawing in strips in internal RAM (analog 28 -> 55 ms), LVGL'
 - [ ] Device: flash, then: wheels and sliders under a finger, time to draw the previews, flashlight brightness, settings kept after a restart (`tools` in NVS), the old alarm still there
 - [ ] Device: scan a code from the glass with the iPhone
 
-## Phase 5: Games
-- [ ] Shared: best scores, pause, restart, clear exit
-- [ ] 2048, Minesweeper, Blocks (drag, end of game), Snake (swipes), Simon, Flappy Orb (react on press)
-- [ ] Pong (start on touch), Tic-Tac-Toe, 4 in a Row (chip opponent, draw), Reaction Duel (turn-based), Yes/No, Magic 8-Ball
+## Phase 5: Games - done in the simulator, not on the watch yet
+- [x] One frame for all games (`ui/game.c`): best score kept in flash for every mode, pause, restart, exit, the end screen. Top button = pause and go on, bottom = out
+- [x] A moving game pauses by itself when the screen goes dark, an alarm rings or a call comes, and waits for the finger after a pause
+- [x] The board games stay as you left them until you open them again (not over a restart)
+- [x] 2048: tiles glide, the move comes before the finger leaves; 2+2+4 no longer turns into 8 in one move
+- [x] Mines: long press or the Flag key marks, a number with all its flags opens the rest, best time
+- [x] Blocks: drag with a preview, 31 shapes, "No more room" ends the game
+- [x] Snake: swipes, two turns in one stroke, 4 modes. Simon: four notes, press at once, it gets faster. Orbit (Flappy Orb): jumps on the press
+- [x] Ping-pong: starts on touch, 3 levels, up to 5. Tic-tac-toe: the watch counts a full board as a draw now; a mode with 3 marks. Four in a row: against the watch or a friend
+- [x] Duel: the players take turns, three rounds each, or alone
+- [x] Yes or no: new ring. Magic 8 ball: short answers are large
+- [x] The rules and the watch's moves are apart from the screens (`ui/rules.c`) and tested
+- [ ] Device: speed of Orbit, Ping-pong and Blocks, swipes under a finger, how long Four in a row thinks, bests after a restart
 
 ## Phase 6: Bluetooth
 - [ ] Stay connected while the screen sleeps, with a slow connection interval

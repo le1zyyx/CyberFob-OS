@@ -145,6 +145,7 @@ static void lint_walk(lv_obj_t *o)
 {
     if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return;
     bool label = lv_obj_check_type(o, &lv_label_class), button = lv_obj_check_type(o, &lv_button_class);
+    if (lv_obj_get_width(o) >= S && lv_obj_get_height(o) >= S && lv_obj_get_style_bg_opa(o, 0) == LV_OPA_COVER) seen_n = 0; /* it hides all before it */
     if ((label || button) && lv_obj_is_visible(o) && seen_n < 256) {
         lv_area_t a;
         lv_obj_get_coords(o, &a);

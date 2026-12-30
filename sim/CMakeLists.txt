@@ -8,7 +8,7 @@ set(CONFIG_LV_USE_THORVG_INTERNAL OFF CACHE BOOL "" FORCE)
 add_subdirectory(../third_party/lvgl lvgl)
 
 file(GLOB THEME_FONTS ../ui/fonts/font_*_*.c)
-set(UI ../ui/imu.c ../ui/doodle.c ../ui/shell.c ../ui/apps.c ../ui/tools.c ../ui/games.c ../ui/watch.c
+set(UI ../ui/imu.c ../ui/doodle.c ../ui/shell.c ../ui/apps.c ../ui/tools.c ../ui/game.c ../ui/games.c ../ui/boards.c ../ui/rules.c ../ui/watch.c
        ../ui/sound.c ../ui/step.c ../ui/rng.c ../ui/power.c ../ui/profile.c ../ui/theme.c ../ui/phone.c
        ../ui/mic.c ../ui/battery.c ../ui/charge.c ../ui/clock.c ../ui/slide.c ../ui/controls.c ../ui/timers.c
        ../ui/alarms.c ../ui/settings.c ${THEME_FONTS})
@@ -24,7 +24,7 @@ else()
     set(APP fobsim)
     add_executable(fobsim main.c fakephone.c ${UI})
     target_compile_options(fobsim PRIVATE -fsanitize=bounds -fsanitize-trap=bounds) # a write past an array stops the run
-    add_executable(logic_test logic_test.c ../ui/rng.c ../ui/step.c ../ui/battery.c ../ui/imu.c ../ui/clock.c ../ui/alarms.c)
+    add_executable(logic_test logic_test.c ../ui/rng.c ../ui/step.c ../ui/battery.c ../ui/imu.c ../ui/clock.c ../ui/alarms.c ../ui/rules.c)
     target_include_directories(logic_test PRIVATE ../ui)
     target_link_libraries(logic_test PRIVATE m)
 endif()
