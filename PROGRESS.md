@@ -22,10 +22,12 @@ Facts from the device log (2026-12-30, 892 one-minute rows, old firmware):
 - [x] Get the battery CSV and the serial log from the device
 - [x] Find what keeps the chip awake with the screen off: the microphone half of the I2S was never stopped, so the chip never slept. It is stopped now (`main.c`, `i2s_release`)
 - [x] Screen off: gyro off, panel in sleep mode, all tasks wake on one 50 ms grid, fewer flash writes and logs
-- [ ] Device: `pm` with the screen off shows both `i2s_driver` locks at 0 (the USB lock stays while a cable is in)
+- [x] Device: `pm` with the screen off shows both `i2s_driver` locks at 0, also after the noise meter (the USB lock stays while a cable is in)
 - [x] Warnings at 15% and 5%; below 3.30 V for 10 s without USB: "Battery empty", save, switch off (`battery.c`, `charge.c`)
 - [x] Battery percent: the gauge is held within 10% of what the voltage says (curve from the device log)
-- [ ] AXP2101: read the charge current, voltage and TS settings with the new `pmu` command, change them only if they are wrong
+- [x] AXP2101 settings read from the device: 200 mA to 4.2 V, kept. Precharge and end-of-charge current were at the chip's default 125 mA, now 50 and 25 mA as in the board maker's example (1.2.1)
+- Note: battery temperature does not limit charging (register 50 bit 4 is set at the factory, its sensor current is off). Left as it is.
+- [ ] Device: `pmu` on 1.2.1 shows 61=02 and 63=11, and a full charge ends
 - [x] Log charger state, TS and VBUS (`pmu`, also at boot)
 - [x] Show charging on the watchface, in the menu and on a charging screen
 - [x] Lift-to-wake: a turn of the wrist wakes it, walking does not

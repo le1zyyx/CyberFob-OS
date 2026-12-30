@@ -325,9 +325,9 @@ static bool qmi_read(float a[3], float g[3]) /* accel in g, gyro in deg/s, both 
 #define AXP_GAUGE_CTRL 0x18   /* bit 3: fuel gauge on */
 #define AXP_ADC_CTRL 0x30     /* bit 0: battery voltage ADC on */
 #define AXP_TS_CTRL 0x50      /* the battery's thermistor */
-#define AXP_PRECHARGE 0x61
+#define AXP_PRECHARGE 0x61    /* bits 3..0: x 25 mA, below 3 V */
 #define AXP_CHARGE_CUR 0x62
-#define AXP_CHARGE_END 0x63
+#define AXP_CHARGE_END 0x63   /* bits 3..0: x 25 mA, the charge is done below this; bit 4: on */
 #define AXP_CHARGE_VOLT 0x64
 #define AXP_VOFF 0x24
 #define AXP_IRQ_EN2 0x41      /* what may raise a flag in AXP_IRQ_STATUS2 */
@@ -360,6 +360,11 @@ static bool pmu_init(i2c_master_bus_handle_t bus)
     pmu_set(AXP_ADC_CTRL, (uint8_t)(adc | 0x01));
     pmu_set(AXP_IRQ_EN2, (uint8_t)(irq | IRQ_KEY | IRQ_USB));
     pmu_set(AXP_IRQ_STATUS2, 0xFF); /* forget presses from before we started */
+    /* The chip starts with 125 mA for both: a lot for an empty 500 mAh cell, and it ends the charge early. These are the
+       board maker's values. The charge current (200 mA) and voltage (4.2 V) are fine as they come. */
+    int pre = pmu_get(AXP_PRECHARGE), end = pmu_get(AXP_CHARGE_END);
+    if (pre >= 0) pmu_set(AXP_PRECHARGE, (uint8_t)((pre & 0xF0) | 50 / 25));
+    if (end >= 0) pmu_set(AXP_CHARGE_END, (uint8_t)((end & 0xF0) | 25 / 25));
     return true;
 }
 
