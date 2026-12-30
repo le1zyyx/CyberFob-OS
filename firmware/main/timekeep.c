@@ -4,6 +4,7 @@
 #include "clock.h"
 #include "esp_attr.h"
 #include "esp_log.h"
+#include "esp_pm.h"
 #include "esp_private/esp_clk.h"
 #include "esp_system.h"
 #include "esp_timer.h"
@@ -17,7 +18,7 @@
 
 static const char *TAG = "clock";
 
-#define MAGIC 0x54494D31
+#define MAGIC 0x54494D32
 #define YEAR_2025 1735689600LL
 #define SYNCS 48
 typedef struct { uint32_t at, since; int32_t err_ms; uint8_t src; } sync_t; /* when, seconds since the one before, how far off we were */
@@ -27,6 +28,7 @@ static RTC_NOINIT_ATTR struct {
     uint64_t ticks;
     int64_t synced;  /* the last exact time we got, 0 = none since power came on */
     uint32_t restarts;
+    int64_t slept_us; /* in light sleep, since power came on */
     int n;
     sync_t log[SYNCS];
 } keep;
@@ -47,8 +49,12 @@ static void put_us(int64_t us)
 
 static void anchor(void) { keep.ticks = rtc_time_get(), keep.utc_us = now_us(); }
 
+static IRAM_ATTR esp_err_t slept(int64_t us, void *arg) { (void)arg; keep.slept_us += us; return ESP_OK; }
+
 void clock_start(int64_t saved)
 {
+    esp_pm_sleep_cbs_register_config_t cbs = {.exit_cb = slept};
+    esp_pm_light_sleep_register_cbs(&cbs);
     lock = xSemaphoreCreateMutex();
     if (keep.magic == MAGIC && keep.inverse == ~MAGIC && keep.utc_us > YEAR_2025 * 1000000 && rtc_time_get() >= keep.ticks) {
         int64_t gone = (int64_t)rtc_time_slowclk_to_us(rtc_time_get() - keep.ticks, esp_clk_slowclk_cal_get());
@@ -96,10 +102,10 @@ void clock_set(int64_t utc_ms, int src)
 
 void clock_dump(void (*out)(const char *))
 {
-    char b[120];
+    char b[160];
     int64_t us = now_us();
-    snprintf(b, sizeof b, "@T now=%lld.%03lld sure=%d synced=%lld restarts=%lu why=%d up=%lld zone=%d\n", us / 1000000, us / 1000 % 1000,
-             clock_sure(), keep.synced, (unsigned long)keep.restarts, esp_reset_reason(), esp_timer_get_time() / 1000000, kyiv_offset_min(us / 1000000));
+    snprintf(b, sizeof b, "@T now=%lld.%03lld sure=%d synced=%lld restarts=%lu why=%d up=%lld slept=%lld zone=%d\n", us / 1000000, us / 1000 % 1000,
+             clock_sure(), keep.synced, (unsigned long)keep.restarts, esp_reset_reason(), esp_timer_get_time() / 1000000, keep.slept_us / 1000000, kyiv_offset_min(us / 1000000));
     out(b);
     for (int i = 0; i < keep.n && i < SYNCS; i++) {
         snprintf(b, sizeof b, "@T sync at=%lu after=%lu off_ms=%ld by=%d\n", (unsigned long)keep.log[i].at,
