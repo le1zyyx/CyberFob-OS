@@ -50,7 +50,7 @@ static void theme_load(void)
     nvs_handle_t h;
     int8_t v;
     if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return;
-    if (nvs_get_i8(h, "theme", &v) == ESP_OK && v >= 0 && v < TH_COUNT && !themes[v].hidden) theme_select(v), theme_saved = v;
+    if (nvs_get_i8(h, "theme", &v) == ESP_OK && v >= 0 && v < TH_COUNT) theme_select(v), theme_saved = v;
     nvs_close(h);
 }
 

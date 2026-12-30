@@ -13,8 +13,8 @@ Firmware for the Waveshare ESP32-S3-Touch-AMOLED-1.75C keychain device: round 46
 
 ## Features
 
-- **5 watchfaces:** Cyberpunk, Matrix, Analog, Minimal, Sport (horizontal swipe), with date, battery and steps.
-- **8 color themes:** Silence, Instrument, Apple, Diagnostics, Ultra, Slate, Nothing, Matrix.
+- **5 watchfaces:** Ultra, Matrix, Analog, Minimal, Sport (horizontal swipe), with date and battery, some with steps and the next alarm.
+- **6 color themes:** Silence, Apple, Diagnostics, Ultra, Titanium, Matrix.
 - **Tools:** calculator, flashlight, timer, stopwatch, alarms (days, snooze), password/PIN generator (4-24 characters, hardware random), noise meter, screen and sound, Quick QR.
 - **Phone and computer over BLE:** iPhone notifications and calls, music control, camera shutter, air-mouse remote.
 - **Weather:** shows what the web panel sends (Open-Meteo, Kyiv). The device has no Wi-Fi support yet.

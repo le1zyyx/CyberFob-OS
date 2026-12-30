@@ -15,7 +15,7 @@
                   o<app>         open an app by id
                   f<0..4>        the watchface
                   T<hours>       jump the wall clock (the run starts at 2026-10-10 12:00 UTC)
-                  H<n>           theme 0..7
+                  H<n>           theme: 0 2 3 4 5 7
                   w<temp>        weather data from the web panel
                   t<0|1>         the time is sure or not
                   r<seed>        the random numbers of the games
@@ -24,7 +24,7 @@
                   Z              "Updating" on top
                   L<0|1|2> N C<0|1> M<0|1>  the fake iPhone
                   X<0|1|2>       the fake computer
-                  R              reset the pedometer
+                  R / n<count>   reset the pedometer / add steps
    .png saves the last frame. Prints the status at the end. --wav out.wav records the UI sound (16 kHz mono). */
 #include "fakephone.h"
 #include "battery.h"
@@ -204,6 +204,7 @@ static void run_event(const char *ev)
     else if (ev[0] == 'W') walking = !walking, walk_g = (float)atof(ev + 1);
     else if (ev[0] == 'p') shell_button(atoi(ev + 1)), shell_button_up(atoi(ev + 1));
     else if (ev[0] == 'o') shell_open(ev + 1);
+    else if (ev[0] == 'n') step_add(atoi(ev + 1));
     else if (ev[0] == 'f') watch_set_face(atoi(ev + 1), false);
     else if (ev[0] == 'B') {
         shell_button(FOB_BTN_BOOT);
@@ -245,8 +246,8 @@ int main(int argc, char **argv)
         else { fprintf(stderr, "unknown option %s\n", argv[i]); return 2; }
     }
     if (argc == 2 && !strcmp(argv[1], "--list")) {
-        puts("watchfaces: cyberpunk matrix analog minimal sport");
-        puts("themes: silence instrument apple diag ultra slate nothing matrix");
+        puts("watchfaces: ultra matrix analog minimal sport");
+        puts("themes: silence apple diag ultra titanium matrix");
         for (int i = 0; i < SFX_COUNT; i++) puts(sound_name(i));
         return 0;
     }

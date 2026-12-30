@@ -107,10 +107,13 @@ Tried and dropped: drawing in strips in internal RAM (analog 28 -> 55 ms), LVGL'
 - [ ] Find the watch from the iPhone (idea: a reminder called "Find watch" makes it ring)
 - [ ] Device: iPhone 16 and MacBook Air M4
 
-## Phase 7: Faces and themes
-- [ ] Polish Matrix, Minimal, Sport and Ultra
-- [ ] Redesign Analog; merge or replace Cyberpunk and Slate; calmer Matrix theme
-- [ ] Merge themes that look alike
+## Phase 7: Faces and themes - in the simulator, not on the watch yet
+- [x] Faces: Ultra (new, in place of Cyberpunk: seconds round the rim, battery, steps, next alarm), Matrix (real falling glyphs, dark behind the time), Analog (new: sunray dial, batons, two small dials, date), Minimal and Sport with large digits (`font_face_*`)
+- [x] Page dots only for a moment after a swipe
+- [x] Themes: 6 in place of 8. Instrument is now Ultra, Nothing is now Silence, Slate is now Titanium; saved numbers still work. Matrix is soft green on black
+- [x] Fixed: the screen could stay on the old face after a swipe (`slide.c`); a clock set within the same second showed late
+- [ ] `docs/index.html` and `docs/debug.html`: the new names, together with the next release
+- [ ] Device: how smooth Ultra, Matrix and Analog are, how readable they are in daylight
 - [ ] Decide on the honeycomb and carousel menus (they exist in `shell.c`, no theme uses them)
 
 ## Phase 8: Weather

@@ -129,8 +129,8 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const S = 466, TEX = 476, OFF = (TEX - S) / 2;
-const FACES = ['Cyberpunk', 'Matrix', 'Analog', 'Minimal', 'Sport'];
-const THEMES = ['Silence', 'Instrument', 'Apple', 'Diagnostics', 'Ultra', 'Slate', 'Nothing', 'Matrix'];
+const FACES = ['Ultra', 'Matrix', 'Analog', 'Minimal', 'Sport'];
+const THEMES = ['Silence', '', 'Apple', 'Diagnostics', 'Ultra', 'Titanium', '', 'Matrix']; // '': a number no longer used
 const SCREENS = { watch: 'watch face', menu: 'menu', games: 'games', pair: 'pairing', call: 'call', banner: 'message',
   notify: 'messages', music: 'music', camera: 'camera', remote: 'remote', qr: 'Quick QR', noise: 'noise',
   timer: 'clock', settings: 'settings', calc: 'calculator', display: 'display', weather: 'weather', torch: 'flashlight', bt: 'Bluetooth', pass: 'passwords', find: 'find iPhone',
@@ -364,6 +364,7 @@ FACES.forEach((name, i) => {
 const themesEl = document.getElementById('themes');
 THEMES.forEach((name, i) => {
   const b = document.createElement('button');
+  b.hidden = !name;
   b.textContent = name;
   b.onclick = () => { M._sim_set_theme(i); store.set('cyberfob.theme', String(i)); showPicks(); };
   themesEl.append(b);
@@ -376,7 +377,7 @@ const showPicks = () => {
   [...themesEl.children].forEach((b, k) => b.classList.toggle('on', k === M._sim_theme()));
 };
 M._sim_set_face(+(store.get('cyberfob.face') || 0));
-M._sim_set_theme(+(store.get('cyberfob.theme') || 1));
+M._sim_set_theme(+(store.get('cyberfob.theme') || 4));
 showPicks();
 document.getElementById('timeout').onchange = e => { M._sim_set_timeout(+e.target.value); };
 document.getElementById('timeout').value = String(M._sim_timeout());

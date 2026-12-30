@@ -32,6 +32,7 @@ void alarms_open(lv_obj_t *scr);
 void alarms_close(void);
 bool alarms_button(int id);
 bool alarms_back(void);
+int alarms_next(int *h, int *m); /* minutes until the next alarm and its time, -1: none is on */
 void tool_pass_open(lv_obj_t *scr);
 void tool_pass_close(void);
 void tool_find_open(lv_obj_t *scr);

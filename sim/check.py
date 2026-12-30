@@ -71,8 +71,9 @@ def check(name, cond, info=""):
 
 # ---------- the lists ----------
 lst = subprocess.run([sim, "--list"], check=True, capture_output=True, text=True).stdout
-check("five watchfaces", lst.splitlines()[0].split()[1:] == ["cyberpunk", "matrix", "analog", "minimal", "sport"], lst)
-check("eight themes", len(lst.splitlines()[1].split()[1:]) == 8, lst)
+check("five watchfaces", lst.splitlines()[0].split()[1:] == ["ultra", "matrix", "analog", "minimal", "sport"], lst)
+THEMES = (0, 2, 3, 4, 5, 7) # 1 and 6 were themes once
+check("six themes", len(lst.splitlines()[1].split()[1:]) == len(THEMES), lst)
 check("chimes are listed", len(lst.splitlines()[2:]) >= 8, lst)
 
 # ---------- pure logic ----------
@@ -93,13 +94,16 @@ check("the five faces differ", len(set(face_imgs.values())) == 5, face_imgs)
 
 # ---------- themes ----------
 theme_imgs = {}
-for t in range(8):
+for t in THEMES:
     img, st, _, _ = run(f"0:P 0.4:H{t}", 1.6, f"theme{t}")
     p = ink(img)
     theme_imgs[t] = digest(img)
     check(f"theme {t} menu draws", st["theme"] == str(t) and st["screen"] == "menu" and len(p) > 300, st)
     check(f"theme {t} inside the glass", spill(img) <= 6, spill(img))
-check("the eight themes differ", len(set(theme_imgs.values())) == 8, theme_imgs)
+check("the six themes differ", len(set(theme_imgs.values())) == len(THEMES), theme_imgs)
+for old, new in ((1, 4), (6, 0)): # saved in a watch by an older firmware
+    _, st, _, _ = run(f"0:H{old}", 0.5, "theme_old")
+    check(f"theme {old} of older versions is now {new}", st["theme"] == str(new), st)
 
 # ---------- every app opens, draws and stays inside the glass ----------
 APPS = ["settings", "calc", "torch", "timer", "stopwatch", "alarm", "pass", "noise",
@@ -510,7 +514,7 @@ def clean(name, events, secs=1.2):
     if st["lint"] != CLEAN:
         check(f"{name} has clean text", False, st["lint"])
     return st["lint"] == CLEAN
-for t in range(8):
+for t in THEMES:
     good = [clean(f"theme {t} {a}", f"0:H{t} 0.1:V50 0.2:o{a}") for a in APPS]
     good += [clean(f"theme {t} {a} with a link", f"0:H{t} 0:L2 0:X2 0.2:o{a}") for a in ("remote", "camera", "music", "bt")]
     good += [clean(f"theme {t} face {f}", f"0:H{t} 0.1:f{f}") for f in range(5)]
@@ -557,7 +561,16 @@ for f in (0, 2, 3, 4):
     check(f"watchface {f}: so does one picked in the menu", st["screen"] == "watch" and digest(a) == digest(c), st)
 a, _, _, _ = run("0:f0", 1.5, "sec1")
 b, _, _, _ = run("0:f0", 4.5, "sec4")
-check("cyberpunk: the seconds move", digest(a) != digest(b))
+check("ultra: the seconds move", digest(a) != digest(b))
+a, _, _, _ = run("0:f3 0.5:T22", .8, "jump_a")
+b, _, _, _ = run("0:f3", .8, "jump_b")
+check("a clock set within a second shows at once", digest(a) != digest(b))
+a, _, _, _ = run("0:oalarm 0.5:d350,122 0.55:u 0.8:B 1.2:B 1.5:f0", 2.5, "next_a")
+b, st, _, _ = run("0:oalarm 0.8:B 1.2:B 1.5:f0", 2.5, "next_b")
+check("ultra: shows the next alarm", st["screen"] == "watch" and digest(a) != digest(b), st)
+a, _, _, _ = run("0:f0 0.5:d380,233 0.55:m330,233 0.6:m250,233 0.65:m60,233", 1, "rain_in")
+rain = sum(1 for x, y in ((x, y) for x in range(100, 460, 2) for y in range(330, 440, 2)) if a.convert("RGB").getpixel((x, y))[1] > 60)
+check("matrix: it already rains when it slides in", rain > 60, rain)
 
 _, _, state, _ = run("0:oweather", 1.4, "weather_none")
 check("weather: no numbers without data", "has=0" in state, state)
@@ -575,7 +588,7 @@ def same(name, events, still, secs=2.5):
     check(name, digest(a) == digest(b) and sa["screen"] == sb["screen"], (sa, sb))
 SWIPE = "0.5:d380,233 0.55:m330,233 0.6:m250,233 0.65:m170,233"
 for t in (0, 2, 7):
-    same(f"theme {t}: a swipe ends on the next face", f"0:H{t} 0:f3 {SWIPE} 0.7:u", f"0:H{t} 0:f4")
+    same(f"theme {t}: a swipe ends on the next face", f"0:H{t} 0:f3 {SWIPE} 0.7:u", f"0:H{t} 0:f4", 3.5) # the page dots are gone by then
     a, _, _, _ = run(f"0:H{t} 0:f3", .68, "mv_a")
     b, _, _, _ = run(f"0:H{t} 0:f3 {SWIPE}", .68, "mv_b")
     c, _, _, _ = run(f"0:H{t} 0:f4", .68, "mv_c")
@@ -622,7 +635,7 @@ if sys.platform == "darwin" and not os.path.exists(reader):
 if os.path.exists(reader):
     LINKS = ["https://t.me/example_name", "https://www.instagram.com/example.name/", "https://example.com/" + "a" * 90, "https://example.com/" + "b" * 179]
     for link in LINKS:
-        for t in range(8):
+        for t in THEMES:
             run(f"0:H{t} 0:q{link} 0.2:oqr", 1.4, "qr")
             got = subprocess.run([reader, os.path.join(tmp, "qr.png")], capture_output=True, text=True).stdout.strip()
             check(f"QR: a phone reads {len(link)} letters in theme {t}", got == link, got)

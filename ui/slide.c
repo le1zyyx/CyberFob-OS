@@ -68,6 +68,7 @@ static void end(void)
     lv_display_enable_invalidation(NULL, true);
     lv_obj_invalidate(lv_screen_active());
     lv_obj_invalidate(lv_layer_top());
+    lv_timer_resume(lv_display_get_refr_timer(NULL)); /* what was waiting to be drawn at the start hides the new areas, and they do not wake it */
 }
 
 static void begin(lv_timer_cb_t cb, uint32_t period) /* LVGL's own frames stop, its buffer stays what the glass shows */

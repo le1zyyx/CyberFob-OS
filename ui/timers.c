@@ -435,13 +435,21 @@ static void alarm_check(lv_timer_t *t)
     if (now > al.seen || alarm_from(al.seen, now) == now) al.seen = now;
 }
 
-static void alarm_state(void)
+int alarms_next(int *h, int *m)
 {
     int next = -1;
     for (int i = 0; i < al.n; i++) {
         int w = alarm_wait(&al.list[i], alarm_now());
-        if (w >= 0 && (next < 0 || w < next)) next = w;
+        if (w < 0 || (next >= 0 && w >= next)) continue;
+        next = w;
+        if (h) *h = al.list[i].h, *m = al.list[i].m;
     }
+    return next;
+}
+
+static void alarm_state(void)
+{
+    int next = alarms_next(NULL, NULL);
     const alarm_t *a = &al.list[al.edit < 0 ? 0 : al.edit];
     shell_state("alarms n=%d edit=%d next=%d first=%d:%02d days=%d on=%d snoozed=%d", al.n, al.edit, next, a->h, a->m, a->days, a->on, al.snoozed);
     if (!al.next) return;

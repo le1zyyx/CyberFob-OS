@@ -4,7 +4,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-enum { TH_SILENCE, TH_INSTRUMENT, TH_APPLE, TH_DIAG, TH_ULTRA, TH_SLATE, TH_NOTHING, TH_MATRIX, TH_COUNT };
+/* The numbers are saved in flash. 1 and 6 looked like Ultra and Silence and have become them. */
+enum { TH_SILENCE, TH_WAS_INSTRUMENT, TH_APPLE, TH_DIAG, TH_ULTRA, TH_TITAN, TH_WAS_NOTHING, TH_MATRIX, TH_COUNT };
 enum { ICONS_OUTLINE, ICONS_GLASS, ICONS_BLOCKS };      /* how app icons are drawn */
 enum { CLOCK_DOTS, CLOCK_DIAL, CLOCK_BIG, CLOCK_BLOCKS }; /* the clock app's face */
 enum { METER_DOTS, METER_SEGMENTS, METER_BAR, METER_BLOCKS };
@@ -19,7 +20,7 @@ typedef struct {
     bool caps;   /* labels in capitals */
     int radius;  /* buttons and cards; LV_RADIUS_CIRCLE for pills */
     int icons, clock, meter, menu; /* menu: MENU_* from shell.h */
-    bool hidden;                   /* not offered in the Style app for now */
+    bool hidden;                   /* a number that is now another theme: theme_select() gives that one */
 } theme_t;
 
 extern const theme_t themes[TH_COUNT];
