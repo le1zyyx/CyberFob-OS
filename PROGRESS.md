@@ -12,10 +12,19 @@ Work goes phase by phase. After each step: tick it here. After each phase: simul
 - [ ] Device: pair the phone and the computer again (saved links to them were reset once)
 
 ## Phase 1: Charging
-Facts: another cable does not help; 500 mAh lasts 30-60 min of light use at 60% brightness.
-- [ ] Get the battery CSV and the serial log from the device
-- [ ] AXP2101: charge current, voltage, termination, input limit, TS pin (register values checked against the datasheet)
-- [ ] Log charger state, TS and VBUS, so the reason for "not charging" is visible
+Facts from the device log (2026-12-30, 892 one-minute rows, old firmware):
+- Charging works: 33% to 94% in 2 h with the screen on, and it reaches 100%. The highest voltage seen is 4.10 V.
+- Asleep it drains too fast: 94% to 0% in 8.7 h with the screen lit for under 4 min. That is about 55 mA if the cell holds 500 mAh.
+- It runs down to 2.9 V: there is no low-battery shutdown.
+- After that the gauge is wrong: 82% shown at 2.98 V, then falling to 23% while it charges.
+- The reported "30-60 min of use" is not in this log yet.
+
+- [x] Get the battery CSV and the serial log from the device
+- [ ] Find what keeps the chip awake with the screen off (`pm` command), then cut the sleep current
+- [ ] Shut down cleanly at a low battery voltage, with a warning before it
+- [ ] Battery percent: detect and correct a wrong gauge after a deep discharge
+- [ ] AXP2101: read the charge current, voltage and TS settings, change them only if they are wrong (check against the datasheet)
+- [ ] Log charger state, TS and VBUS
 - [ ] Show charging on the watchface, in the menu and on a charging screen
 - [ ] Lift-to-wake: walking must not keep the screen on
 - [ ] Screen may sleep in timer, passwords, QR and idle games
@@ -33,7 +42,7 @@ Facts: another cable does not help; 500 mAh lasts 30-60 min of light use at 60% 
 - [ ] Tests that catch each of these
 
 ## Phase 3: Smoothness
-- [ ] Measure first: fps, render, TE wait, worst frame (serial log)
+- [ ] Measure first: fps, render, TE wait, worst frame (serial log). Old firmware: menu render 53 ms, worst refresh 98-110 ms
 - [ ] Buffers: render while the previous frame is sent
 - [ ] Partial redraws; cheaper screen transitions
 - [ ] Use the second core
