@@ -51,6 +51,10 @@ void power_keep(unsigned reason, bool on)
 
 void power_hold(int seconds) { p.hold = seconds, p.idle = 0; }
 
+static bool full;
+void power_full(bool on) { full = on; }
+int power_light(int setting) { return full ? 100 : setting; }
+
 void power_face_down(void)
 {
     p.face_down = true;

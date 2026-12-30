@@ -9,6 +9,8 @@ void power_init(int timeout_s);
 void power_tick(void);                     /* call often; uses lv_tick */
 void power_keep(unsigned reason, bool on);
 void power_hold(int seconds);              /* the open app: sleep only after this long; 0: the usual timeout */
+void power_full(bool on);                  /* the flashlight: the panel at its brightest, whatever the setting */
+int power_light(int setting);              /* what the panel should do for this setting, % */
 void power_touch(void);                    /* a touch: reset the idle timer and wake */
 void power_wake(void);                     /* a button or a lift: full brightness */
 void power_face_down(void);                /* the screen was laid on the table */

@@ -173,6 +173,14 @@ static void build_sport(lv_obj_t *t)
     w.sp_bat = label(t, th->small, th->accent, "", 0, -150);
 }
 
+static void (*const build[FACES])(lv_obj_t *) = {build_cyber, build_matrix, build_analog, build_minimal, build_sport};
+int watch_faces(void) { return FACES; }
+const char *watch_face_name(int i)
+{
+    static const char *const names[FACES] = {"Cyberpunk", "Matrix", "Analog", "Minimal", "Sport"};
+    return i >= 0 && i < FACES ? names[i] : "";
+}
+
 static void face_tap(lv_event_t *e)
 {
     (void)e;
@@ -207,12 +215,8 @@ static void build_faces(void)
     w.sp_time = w.sp_date = w.sp_steps = w.sp_goal = w.sp_bat = NULL;
     w.sp_ring[0] = w.sp_ring[1] = NULL;
     for (int i = 0; i < FACES; i++) w.tile[i] = lv_tileview_add_tile(w.tv, (uint8_t)i, 0, i == 0 ? LV_DIR_RIGHT : i == FACES - 1 ? LV_DIR_LEFT : LV_DIR_LEFT | LV_DIR_RIGHT);
-    build_cyber(w.tile[0]);
-    build_matrix(w.tile[1]);
-    build_analog(w.tile[2]);
-    build_minimal(w.tile[3]);
-    build_sport(w.tile[4]);
     for (int i = 0; i < FACES; i++) {
+        build[i](w.tile[i]);
         th_screen(w.tile[i]); /* a page has its own background: it moves as a picture */
         lv_obj_remove_flag(w.tile[i], LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_set_scrollbar_mode(w.tile[i], LV_SCROLLBAR_MODE_OFF);
@@ -417,4 +421,47 @@ void watch_rebuild(void)
     if (w.mx_buf) lv_draw_buf_destroy(w.mx_buf), w.mx_buf = NULL;
     w.tv = NULL;
     watch_create(scr);
+}
+
+void watch_picture(int face, int theme, lv_draw_buf_t *out)
+{
+    static __typeof__(w) real;
+    int was = theme_index();
+    uint32_t bg = th->bg;
+    lv_draw_buf_t *full = lv_draw_buf_create(SCR, SCR, LV_COLOR_FORMAT_RGB565, 0);
+    if (!full) { lv_draw_buf_clear(out, NULL); return; }
+    real = w;
+    memset(&w, 0, sizeof w); /* a face of its own, beside the live ones */
+    w.last_sec = w.last_min = w.last_steps = w.last_power = -1, w.last_bat = -2;
+    theme_select(theme);
+    lv_obj_t *page = w.tv = lv_obj_create(NULL);
+    th_screen(page);
+    build[face](page);
+    watch_update();
+    for (int i = 0; i < 40 && w.mx_buf; i++) rain_step(); /* some rain */
+    lv_snapshot_take_to_draw_buf(page, LV_COLOR_FORMAT_RGB565, full);
+    theme_select(was);
+    th_screen(page); /* the dot grid is one for all: draw this theme's again */
+    lv_obj_delete(page);
+    if (w.mx_buf) lv_draw_buf_destroy(w.mx_buf);
+    w = real;
+    if (w.mx_buf) rain_reset();
+    int n = (int)out->header.w;
+    uint32_t in = full->header.stride / 2, os = out->header.stride / 2;
+    const uint16_t *src = (const uint16_t *)full->data;
+    uint16_t *dst = (uint16_t *)out->data, back = lv_color_to_u16(lv_color_hex(bg)), rim = lv_color_to_u16(lv_color_hex(th->faint));
+    for (int y = 0; y < n; y++)
+        for (int x = 0; x < n; x++) {
+            int dx = 2 * x + 1 - n, dy = 2 * y + 1 - n, d = dx * dx + dy * dy;
+            uint16_t *o = &dst[(uint32_t)y * os + (uint32_t)x];
+            if (d > (n - 4) * (n - 4)) { *o = d > n * n ? back : rim; continue; }
+            const uint16_t *p = &src[(uint32_t)y * 2 * in + (uint32_t)x * 2];
+            uint32_t r = 0, g = 0, b = 0; /* the mean of four */
+            for (int k = 0; k < 4; k++) {
+                uint16_t c = p[(k & 1) + (k >> 1) * in];
+                r += c >> 11, g += c >> 5 & 63, b += c & 31;
+            }
+            *o = (uint16_t)((r + 2) / 4 << 11 | (g + 2) / 4 << 5 | (b + 2) / 4);
+        }
+    lv_draw_buf_destroy(full);
 }

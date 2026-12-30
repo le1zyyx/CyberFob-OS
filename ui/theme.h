@@ -37,6 +37,23 @@ void th_press(lv_obj_t *o, uint32_t fill); /* lights up under the finger; fill: 
 void th_fit(lv_obj_t *label, int width);              /* the largest font its text fits in; digits and capitals only */
 void th_screen(lv_obj_t *scr);                        /* background colour and the dot grid */
 
+/* ---------- the controls (controls.c); every target is at least 48 px ---------- */
+uint32_t th_on_accent(void);                          /* the ink on an accent fill */
+void th_fill(lv_obj_t *o, uint32_t fill, uint32_t ink); /* recolours a key or a chip */
+lv_obj_t *th_key(lv_obj_t *parent, int x, int y, int w, int h, const lv_font_t *font, const char *text, uint32_t fill, uint32_t ink,
+                 lv_event_cb_t cb, void *user);
+lv_obj_t *th_chip(lv_obj_t *parent, int x, int y, int w, int h, const char *text, bool on, lv_event_cb_t cb, void *user); /* on or off */
+void th_chip_set(lv_obj_t *chip, bool on);
+lv_obj_t *th_title(lv_obj_t *parent, const char *text);  /* the small line at the top */
+lv_obj_t *th_list(lv_obj_t *scr, const char *title);  /* scrolls; add th_row()s */
+lv_obj_t *th_row(lv_obj_t *list, const char *name, const char *value, lv_event_cb_t cb, void *user);
+/* 362x84: text() writes its line; cb gets every step, and done once when the finger leaves */
+lv_obj_t *th_slider(lv_obj_t *parent, int y, int min, int max, int step, int v, void (*text)(char *out, size_t n, int v),
+                    void (*cb)(int v, bool done));
+/* 156 px high, 0..count-1; cb gets every number, and done once it rests */
+lv_obj_t *th_wheel(lv_obj_t *parent, int x, int y, int w, int count, int v, void (*cb)(lv_obj_t *wheel, int v, bool done));
+void th_wheel_set(lv_obj_t *wheel, int v);
+
 /* ---------- "Diagnostics": the terminal look, built from cells on an 11 px pitch (see the design canvas) ---------- */
 #define TH_TERMINAL (th == &themes[TH_DIAG])
 #define TH_UP "\xE2\x96\xB2" /* triangles for the hardware button hints, in the terminal fonts only */

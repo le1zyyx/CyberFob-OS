@@ -150,7 +150,7 @@ lv_obj_t *th_button(lv_obj_t *parent, const char *text, bool primary, lv_event_c
         lv_obj_set_style_border_opa(b, LV_OPA_40, 0);
     }
     lv_obj_add_event_cb(b, cb, LV_EVENT_CLICKED, NULL);
-    uint32_t ink = primary && th != &themes[TH_APPLE] ? th->bg : th->text;
+    uint32_t ink = primary ? th_on_accent() : th->text;
     lv_obj_t *l = th_text(b, th->button ? th->button : th->small, ink, text);
     lv_obj_center(l);
     return b;

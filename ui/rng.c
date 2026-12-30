@@ -34,25 +34,22 @@ static const char SYMBOLS[] = "!@#$%^&*_-+=?";
 
 static char pick(const char *set) { return set[rng_u32() % strlen(set)]; }
 
-void rng_password(char *out, int len, bool symbols, bool digits)
+void rng_password(char *out, int len, bool letters, bool digits, bool symbols)
 {
-    /* symbols/digits act as toggles; letters are always available as fallback */
     if (len < 4) len = 4;
     if (len > 24) len = 24;
-    char pool[128];
-    int pn = 0;
-    /* always include letters to keep passwords usable */
-    for (const char *p = LETTERS; *p && pn < (int)sizeof pool - 1; p++) pool[pn++] = *p;
-    if (digits) for (const char *p = DIGITS; *p && pn < (int)sizeof pool - 1; p++) pool[pn++] = *p;
-    if (symbols) for (const char *p = SYMBOLS; *p && pn < (int)sizeof pool - 1; p++) pool[pn++] = *p;
-    pool[pn] = 0;
-    if (pn == 0) { strcpy(pool, LETTERS); pn = (int)strlen(pool); }
-
-    int n = 0;
-    out[n++] = pick(LETTERS);
-    if (digits && n < len) out[n++] = pick(DIGITS);
-    if (symbols && n < len) out[n++] = pick(SYMBOLS);
-    while (n < len) out[n++] = pool[rng_u32() % (uint32_t)pn];
+    if (!digits && !symbols) letters = true;
+    const char *set[3];
+    int sets = 0, total = 0, n = 0;
+    if (letters) set[sets++] = LETTERS;
+    if (digits) set[sets++] = letters || symbols ? DIGITS : "0123456789"; /* digits alone cannot be taken for letters */
+    if (symbols) set[sets++] = SYMBOLS;
+    for (int i = 0; i < sets; i++) total += (int)strlen(set[i]), out[n++] = pick(set[i]); /* one of each */
+    while (n < len) {
+        int k = (int)(rng_u32() % (uint32_t)total), i = 0;
+        while (k >= (int)strlen(set[i])) k -= (int)strlen(set[i++]);
+        out[n++] = set[i][k];
+    }
     for (int i = len - 1; i > 0; i--) {
         int j = (int)(rng_u32() % (uint32_t)(i + 1));
         char t = out[i]; out[i] = out[j]; out[j] = t;

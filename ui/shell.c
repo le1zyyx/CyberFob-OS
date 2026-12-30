@@ -2,6 +2,7 @@
 #include "battery.h"
 #include "charge.h"
 #include "doodle.h"
+#include "extra.h"
 #include "phone.h"
 #include "theme.h"
 #include "imu.h"
@@ -625,7 +626,9 @@ static void app_gesture(lv_event_t *e)
     if (apps[sh.open].vertical) return;
     /* games use swipes/taps for controls: never exit by swipe */
     if (apps[sh.open].group && !strcmp(apps[sh.open].group, "games")) return;
-    if (lv_indev_get_gesture_dir(lv_indev_active()) == LV_DIR_BOTTOM) back_to_menu();
+    if (lv_indev_get_gesture_dir(lv_indev_active()) != LV_DIR_BOTTOM) return;
+    if (apps[sh.open].back && apps[sh.open].back()) return;
+    back_to_menu();
 }
 
 static void close_app(void)
@@ -779,7 +782,7 @@ void shell_button(int id)
     bool dark = !power_display_on();
     power_wake();
     if (dark) return; /* the press that wakes the screen does nothing else */
-    if (charge_dismiss()) return;
+    if (timers_button(id) || charge_dismiss()) return;
     if (phone_button(id)) return;
     lv_obj_t *now = lv_screen_active();
     if (now == sh.watch_scr) {

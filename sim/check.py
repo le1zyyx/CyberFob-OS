@@ -102,7 +102,7 @@ for t in range(8):
 check("the eight themes differ", len(set(theme_imgs.values())) == 8, theme_imgs)
 
 # ---------- every app opens, draws and stays inside the glass ----------
-APPS = ["settings", "calc", "torch", "timer", "pass", "noise",
+APPS = ["settings", "calc", "torch", "timer", "stopwatch", "alarm", "pass", "noise",
         "display", "weather", "remote", "camera", "music", "find", "qr", "games",
         "notify", "bt",
         "g2048", "mines", "block", "snake", "simon", "flappy", "pong", "xo", "c4", "duel", "decide", "eight"]
@@ -175,10 +175,12 @@ _, st, _, _ = run("0:oqr", 32, "awake_tool", fps=10)
 check("a QR code stays on long enough to scan", int(st["display"]) > 0, st)
 _, st, _, _ = run("0:oqr", 125, "idle_tool", fps=10)
 check("a forgotten QR code lets the screen sleep", st["display"] == "0", st)
-TIMER = "0:otimer 0.8:d201,360 0.9:u 1.2:d183,410 1.3:u" # 3 minutes, start
+TIMER = "0:otimer 0.8:d188,283 0.9:u 1.2:d233,358 1.3:u" # 3 minutes, start
+_, st, state, _ = run(TIMER, 2, "timer_run")
+check("timer: a preset starts", between(state, "set") == 180 and between(state, "run") == 1 and 178 <= between(state, "left") <= 180, state)
 _, st, _, _ = run(TIMER, 130, "timer_dark", fps=10)
 check("a running timer lets the screen sleep", st["display"] == "0", st)
-TIMER = "0:otimer 0.8:d137,360 0.9:u 1.2:d183,410 1.3:u 2:osettings 2.5:B 3.2:B" # 1 minute, start, leave
+TIMER = "0:otimer 0.8:d98,283 0.9:u 1.2:d233,358 1.3:u 2:osettings 2.5:B 3.2:B" # 1 minute, start, leave
 _, st, _, _ = run(TIMER, 58, "timer_quiet", fps=10)
 quiet = st["display"]
 _, st, _, w = run(TIMER, 64, "timer_rings", fps=10, rec=True)
@@ -231,21 +233,20 @@ _, st, _, wq = run("0:K20 0.2:oxo 0.8:d233,233 0.95:u", 1.8, "snd_20", rec=True)
 check("the volume knob works", peak(wl) > peak(wq) * 1.5, (peak(wl), peak(wq)))
 
 # ---------- calculator ----------
-# 5 + 5 = 10 (Apple layout)
-img, st, state, _ = run("0:ocalc 0.4:d197,301 0.45:u 0.6:d341,359 0.65:u 0.8:d197,301 0.85:u 1.0:d341,417 1.05:u", 1.6, "calc")
-check("calc opens", st["screen"] == "calc", st["screen"])
-check("calc draws", len(ink(img)) > 180, len(ink(img)))
+CALC = {k: f"{x},{y}" for y, row in ((146, "C<%/"), (208, "789*"), (270, "456-"), (332, "123+")) for x, k in zip((90, 185, 280, 375), row)}
+CALC.update({k: f"{x},394" for x, k in zip((117, 194, 271, 348), "n0.=")}) # n: plus or minus
+def keys(s, app="0.2:ocalc"):
+    return f"{app} " + " ".join(f"{0.5 + 0.2 * i:.1f}:d{CALC[k]} {0.6 + 0.2 * i:.1f}:u" for i, k in enumerate(s))
+def calc(s):
+    return run(keys(s), 0.8 + 0.2 * len(s), "calc")[2]
+for s_, want in (("5+5=", "10"), ("12C", "0"), ("7-9C7", "7"), ("5+3==", "11"), ("2*3===", "54"), ("5+=", "10"), ("5+3=2=", "5"), ("2+3*4=", "20"),
+                 ("12<", "1"), ("7-9=n", "2"), ("9n<", "0"), ("1/3=", "0.33333333"), ("7/0=", "ERROR"), ("7/0=5", "5"), ("50%", "0.5"), ("0.1+0.2=", "0.3")):
+    state = calc(s_)
+    check(f"calculator: {s_} is {want}", state == "calc " + want, state)
+img, st, state, _ = run("0:ocalc", 1.2, "calc")
 check("calc inside glass", spill(img) <= 6, spill(img))
-check("calc computes", "calc 10" in state, state)
-# C clears
-_, st, state, _ = run("0:ocalc 0.4:d197,301 0.45:u 0.6:d341,359 0.65:u 0.8:d125,185 0.85:u", 1.4, "calc_clear")
-check("calc C clears", "calc 0" in state, state)
-
-# ---------- time tabs switch ----------
-_, st, _, _ = run("0:otimer 0.4:d233,82 0.45:u", 1.0, "time_sw")
-check("time stopwatch tab opens", st["screen"] == "timer", st["screen"])
-_, st, _, _ = run("0:otimer 0.4:d333,82 0.45:u", 1.0, "time_alarm")
-check("time alarm tab opens", st["screen"] == "timer", st["screen"])
+_, _, state, _ = run(keys("42") + " 1.2:B 1.8:ocalc", 2.4, "calc_again")
+check("calculator: keeps the number when you come back", state == "calc 42", state)
 
 # ---------- tic-tac-toe: 6 moves no freeze ----------
 # vs chip (default): player taps 3 cells; chip replies after each; then 7th tap still works
@@ -257,25 +258,106 @@ img, st, state, _ = run("0:odisplay", 1.4, "display")
 check("display opens", st["screen"] == "display", st["screen"])
 check("display draws", len(ink(img)) > 180, len(ink(img)))
 check("display inside glass", spill(img) <= 6, spill(img))
-# drag brightness area
-_, st, _, _ = run("0:odisplay 0.4:d150,220 0.5:m150,170 0.6:u", 1.2, "display_drag")
-check("display drag keeps screen", st["screen"] == "display", st["screen"])
+def slid(name, events, key, want, app="display"):
+    _, st, state, _ = run(f"0:K50 0:o{app} " + events, 1.6, "slide")
+    check(name, st["screen"] == app and between(state, key) == want, (st["screen"], state))
+slid("light: a tap on + is one step", "0.5:d385,124 0.55:u", "light", 85)
+slid("light: a tap on - is one step", "0.5:d80,124 0.55:u", "light", 75)
+slid("light: a tap in the middle changes nothing", "0.5:d160,124 0.55:u", "light", 80)
+slid("light: a drag from anywhere moves it", "0.5:d300,124 0.55:m280,124 0.6:m225,124 0.65:u", "light", 60)
+slid("light: never fully dark", "0.5:d380,124 0.55:m300,124 0.6:m20,124 0.65:u", "light", 10)
+slid("light: + held goes on", "0.4:d385,124 1.5:u", "light", 100)
+slid("sound: to zero", "0.5:d380,220 0.55:m300,220 0.6:m20,220 0.65:u", "sound", 0)
+slid("sound: zero is silent", "0.5:d380,220 0.55:m300,220 0.6:m20,220 0.65:u", "silent", 1)
+slid("silent mode keeps the volume", "0.5:d233,308 0.55:u", "sound", 50)
+slid("silent mode turns on", "0.5:d233,308 0.55:u", "silent", 1)
 
-# ---------- settings opens and changes values ----------
+# ---------- settings ----------
 img, st, state, _ = run("0:osettings", 1.4, "settings")
-check("settings opens", st["screen"] == "settings", st["screen"])
 check("settings draws", len(ink(img)) > 180, len(ink(img)))
 check("settings inside glass", spill(img) <= 6, spill(img))
+ROW = {"face": 118, "theme": 194, "light": 270, "sleep": 346}
+def page(p): return f"0:osettings 0.4:d233,{ROW[p]} 0.45:u "
+DOWN = " 1.4:d233,60 1.45:m233,120 1.5:m233,200 1.55:m233,300 1.6:u"
+_, st, state, _ = run(page("sleep") + "0.8:d233,270 0.85:u", 1.4, "set_sleep")
+check("settings: the screen timeout is one tap away", st["timeout"] == "60" and between(state, "page") == 0, (st["timeout"], state))
+_, st, state, _ = run(page("face") + "0.8:d350,200 0.85:m250,200 0.9:m120,200 0.95:u 1.8:d233,374 1.85:u", 2.4, "set_face")
+check("settings: a swiped face is used", st["face"] == "1" and between(state, "now") == 1, (st["face"], state))
+_, st, state, _ = run("0:H2 " + page("theme") + "1.2:d440,200 1.25:u 2:d233,374 2.05:u", 2.8, "set_theme")
+check("settings: a tapped theme is used, and stays on the page", st["theme"] == "3" and between(state, "now") == 3 and st["screen"] == "settings", (st, state))
+for p in ("face", "theme", "light", "sleep"):
+    _, st, state, _ = run(page(p) + DOWN, 2.2, "set_back")
+    check(f"settings: a swipe down goes from {p} to the list", st["screen"] == "settings" and state == "settings page=0", (st["screen"], state))
+_, st, _, _ = run("0:osettings " + DOWN, 2.4, "set_out")
+check("settings: a swipe down leaves the list", st["screen"] == "menu", st)
+UP = "0.4:d233,350 0.45:m233,300 0.5:m233,150 0.55:m233,20 0.6:u"
+_, st, state, _ = run(f"0:osettings {UP}" + DOWN, 2.4, "set_scrolled")
+check("settings: in the middle of the list it only scrolls", st["screen"] == "settings", st)
+_, st, state, _ = run(page("face") + "1:B", 1.6, "set_btn")
+check("settings: the bottom button goes to the list", state == "settings page=0", state)
+a, _, _, _ = run("0:H2 0:f2 0.5:osettings 2:B", 3, "pic_a")
+a2, _, _, _ = run("0:H3 0:f2 0.4:osettings 0.8:d233,194 0.85:u 2:B 2.3:B 2.7:B", 4, "pic_b")
+b2, _, _, _ = run("0:H3 0:f2 0.4:osettings 2.3:B 2.7:B", 4, "pic_c")
+check("theme previews leave the watch as it was", digest(a2) == digest(b2))
+
+# ---------- timer, stopwatch, alarms ----------
+def app(name, events, key, want, secs=2.4, appid=None):
+    _, st, state, _ = run(events, secs, "app")
+    check(name, between(state, key) == want, (st["screen"], state))
+app("timer: a flick rolls the minutes", "0:otimer 0.4:d233,164 0.45:m233,140 0.5:m233,104 0.8:u", "set", 360)
+app("timer: a tap above steps back", "0:otimer 0.4:d233,104 0.45:u", "set", 240)
+app("timer: the hours roll round", "0:otimer 0.4:d121,104 0.45:u", "set", 23 * 3600 + 300)
+app("timer: zero does not start", "0:otimer 0.4:d98,283 0.45:u 0.7:d233,104 0.75:u 1.2:d233,358 1.25:u", "run", 0)
+app("timer: pause keeps what is left", "0:otimer 0.4:P 2.4:d313,322 2.45:u", "left", 298, 6)
+app("timer: go on after a pause", "0:otimer 0.4:P 1.4:d313,322 1.45:u 3:d313,322 3.05:u", "run", 1, 4)
+app("timer: cancel goes back to the wheels", "0:otimer 0.4:P 1.4:d150,322 1.45:u", "left", 300)
+_, st, state, _ = run("0:otimer 0.4:d233,164 0.45:m233,240 0.5:m233,300 0.55:m233,420 0.6:u", 2, "wheel_down")
+check("timer: rolling a wheel down does not leave", st["screen"] == "timer", st)
+ONE = "0:K40 0:otimer 0.4:d98,283 0.45:u 0.8:d233,358 0.85:u"
+_, st, state, _ = run(ONE + " 64:d233,264 64.1:u", 66, "timer_again", fps=10)
+check("time is up: Start again", between(state, "run") == 1 and between(state, "left") >= 57, state)
+_, st, _, w = run(ONE + " 64:d233,340 64.1:u", 80, "timer_stop", fps=10, rec=True)
+check("time is up: Stop", st["screen"] == "timer" and st["vol"] == "0.40", st)
+
+app("stopwatch: laps", "0:ostopwatch 0.3:d313,336 0.35:u 0.8:d150,336 0.85:u 1.2:d150,336 1.25:u 1.6:d313,336 1.65:u", "laps", 2)
+app("stopwatch: stop stops", "0:ostopwatch 0.3:P 1.3:d313,336 1.35:u", "run", 0)
+app("stopwatch: reset", "0:ostopwatch 0.3:P 1.3:d313,336 1.35:u 1.6:d150,336 1.65:u", "ms", 0)
+_, st, _, _ = run("0:ostopwatch 0.3:P 1.3:B 1.5:B 1.8:B", 2.4, "sw_btn")
+check("stopwatch: the bottom button stops, resets, leaves", st["screen"] == "menu", st)
+
+app("alarms: on", "0:oalarm 0.4:d350,122 0.45:u", "on", 1)
+app("alarms: the next one is counted from now", "0:oalarm 0.4:d350,122 0.45:u", "next", 19 * 60 + 30)
+app("alarms: a new one", "0:oalarm 0.4:d150,210 0.45:u", "n", 2)
+app("alarms: rolling the time turns it on", "0:oalarm 0.4:d150,122 0.45:u 0.8:d169,204 0.85:u", "on", 1)
+app("alarms: its days", "0:oalarm 0.4:d150,122 0.45:u 0.8:d66,262 0.85:u", "days", 0x7E)
+app("alarms: deleted", "0:oalarm 0.4:d150,122 0.45:u 0.8:d150,340 0.85:u", "n", 0)
+_, st, state, _ = run("0:oalarm 0.4:d150,122 0.45:u" + DOWN.replace("233", "20"), 2.2, "al_back")
+check("alarms: a swipe down goes to the list", st["screen"] == "alarm" and between(state, "edit") == -1, (st["screen"], state))
+
+# ---------- passwords ----------
+app("passwords: one longer", "0:opass 0.4:d385,202 0.45:u", "len", 17)
+app("passwords: never without any kind", "0:opass 0.4:d117,284 0.45:u 0.6:d233,284 0.65:u 0.8:d349,284 0.85:u", "set", 4)
+app("passwords: hidden after a while", "0:opass", "hidden", 1, 32)
+app("passwords: a tap shows it again", "0:opass 31:d233,106 31.1:u", "hidden", 0, 33)
+_, _, state, _ = run("0:opass 0.4:d117,284 0.45:u 0.6:B 1.2:opass", 2, "pass_keep")
+check("passwords: the choice is remembered", between(state, "set") == 6, state)
+
+# ---------- flashlight ----------
+def middle(img): return img.getpixel((233, 120))
+img, _, _, _ = run("0:K40 0:otorch", 4, "torch")
+check("flashlight: white from edge to edge", middle(img) == (255, 255, 255) and img.getpixel((233, 455)) == (255, 255, 255), middle(img))
+app("flashlight: a drag to the left dims it", "0:otorch 0.4:d300,200 0.45:m280,200 0.5:m130,200 0.55:u", "light", 50)
+app("flashlight: a drag keeps the color", "0:otorch 0.4:d300,200 0.45:m280,200 0.5:m130,200 0.55:u", "color", 0)
+app("flashlight: a tap changes the color", "0:otorch 0.4:d300,200 0.45:u", "color", 1)
+_, st, _, _ = run("0:otorch 0.4:d233,402 0.45:u", 1.4, "torch_x")
+check("flashlight: the cross leaves", st["screen"] == "menu", st)
+_, st, _, _ = run("0:otorch" + DOWN, 2.4, "torch_down")
+check("flashlight: a swipe down leaves", st["screen"] == "menu", st)
 
 # ---------- weather ----------
 img, st, state, _ = run("0:oweather", 1.4, "weather")
 check("weather opens", st["screen"] == "weather", st["screen"])
 check("weather draws", len(ink(img)) > 120, len(ink(img)))
-
-# ---------- time app (tabs) ----------
-img, st, state, _ = run("0:otimer", 1.4, "time")
-check("time opens", st["screen"] == "timer", st["screen"])
-check("time draws", len(ink(img)) > 150, len(ink(img)))
 
 # ---------- game swipe-exit protection ----------
 img, st, _, _ = run("0:oflappy 0.5:d233,320 0.6:m233,180 0.7:u", 1.2, "game_swipe")
@@ -300,9 +382,6 @@ def clean(name, events, secs=1.2):
     if st["lint"] != CLEAN:
         check(f"{name} has clean text", False, st["lint"])
     return st["lint"] == CLEAN
-CALC = {"7": "125,243", "9": "269,243", "-": "341,301", "=": "341,417", "/": "341,185", "0": "161,417", "%": "269,185"}
-def keys(s):
-    return "0.2:ocalc " + " ".join(f"{0.5 + 0.2 * i:.1f}:d{CALC[k]} {0.6 + 0.2 * i:.1f}:u" for i, k in enumerate(s))
 for t in range(8):
     good = [clean(f"theme {t} {a}", f"0:H{t} 0.1:V50 0.2:o{a}") for a in APPS]
     good += [clean(f"theme {t} {a} with a link", f"0:H{t} 0:L2 0:X2 0.2:o{a}") for a in ("remote", "camera", "music", "bt")]
@@ -310,17 +389,24 @@ for t in range(8):
     good += [clean(f"theme {t} face {f}, time not sure", f"0:H{t} 0.1:f{f} 0.2:t0") for f in range(5)]
     good += [clean(f"theme {t} calculator {s}", f"0:H{t} " + keys(s), 0.8 + 0.2 * len(s)) for s in ("7-9=", "7/0=", "9%")]
     good += [clean(f"theme {t} weather with data", f"0:H{t} 0:w-12 0.2:oweather"),
-             clean(f"theme {t} stopwatch", f"0:H{t} 0.2:otimer 0.5:d233,82 0.55:u 0.8:P 1.2:P", 1.7),
-             clean(f"theme {t} alarm", f"0:H{t} 0.2:otimer 0.5:d333,82 0.55:u 0.8:d233,387 0.85:u"),
-             clean(f"theme {t} alarm is off", f"0:H{t} 0.2:otimer 0.5:d333,82 0.55:u")]
+             clean(f"theme {t} stopwatch", f"0:H{t} 0.2:ostopwatch 0.5:P 0.8:P 1:P 1.2:P 1.4:P", 1.7),
+             clean(f"theme {t} timer runs", f"0:H{t} 0.2:otimer 0.5:P"),
+             clean(f"theme {t} long timer runs", f"0:H{t} 0.2:otimer 0.5:d121,104 0.55:u 1:P", 1.6),
+             clean(f"theme {t} timer rings", f"0:H{t} 0.2:otimer 0.5:d98,283 0.55:u 0.8:P", 64),
+             clean(f"theme {t} alarm rings", f"0:H{t} 0.2:oalarm 0.5:d350,122 0.55:u 0.8:T19.4995", 9),
+             clean(f"theme {t} alarm page", f"0:H{t} 0.2:oalarm 0.5:d150,122 0.55:u"),
+             clean(f"theme {t} alarm list", f"0:H{t} 0.2:oalarm 0.5:d350,122 0.55:u 0.7:d150,210 0.75:u 0.9:d66,262 0.95:u 1.1:d313,340 1.15:u", 1.6),
+             clean(f"theme {t} hidden password", f"0:H{t} 0.2:opass 0.5:d233,106 0.55:u"),
+             clean(f"theme {t} long password", f"0:H{t} 0.2:opass 0.5:d200,202 0.55:m230,202 0.6:m400,202 0.65:u"),
+             clean(f"theme {t} silent", f"0:H{t} 0.2:odisplay 0.5:d380,220 0.55:m300,220 0.6:m20,220 0.65:u")]
+    good += [clean(f"theme {t} settings {p}", f"0:H{t} " + page(p), 1.4) for p in ROW]
+    good += [clean(f"theme {t} settings, the end", f"0:H{t} 0.2:osettings 0.5:d233,350 0.55:m233,300 0.6:m233,150 0.65:m233,20 0.7:u", 2.5)]
     check(f"theme {t}: clean text on all screens", all(good))
 
 # ---------- phase 2 bugs ----------
 fresh, _, _, _ = run("0:ocalc", 2.0, "calc_new")
-used, _, _, _ = run(keys("7-9").replace("0.2:ocalc", "0:ocalc") + " 1.4:d125,185 1.5:u", 2.0, "calc_c")
+used, _, _, _ = run(keys("7-9C", "0:ocalc"), 2.0, "calc_c")
 check("calculator: C leaves the screen as new", digest(fresh) == digest(used))
-_, _, state, _ = run(keys("7-9").replace("0.2:ocalc", "0:ocalc") + " 1.4:d125,185 1.5:u 1.7:d125,243 1.8:u", 2.2, "calc_c7")
-check("calculator: digits work after C", "calc 7" in state, state)
 
 for f in (0, 2, 3, 4):
     a, _, _, _ = run(f"0:f{f} 0.5:t0", 2, f"sure0{f}")
@@ -379,9 +465,9 @@ def loud(wavp, a, b):
         r = w.getframerate()
         raw = w.readframes(w.getnframes())[int(a * r) * 2:int(b * r) * 2]
     return max((abs(int.from_bytes(raw[i:i + 2], "little", signed=True)) for i in range(0, len(raw), 2)), default=0)
-SET = "0.1:otimer 0.4:d333,82 0.45:u 0.8:d233,387 0.85:u 1.2:T19.495" # on, then the clock shows 07:29:43
-STOP = "30:d233,383 30.1:u"
-_, st, _, w = run(f"0:K40 {SET} {STOP} 33:d319,135 33.1:u", 95, "alarm", fps=10, rec=True)
+SET = "0.1:oalarm 0.8:d350,122 0.85:u 1.2:T19.495" # on, then the clock shows 07:29:43
+STOP = "30:d233,340 30.1:u"
+_, st, state, w = run(f"0:K40 {SET} {STOP} 32:d150,122 32.1:u 33:d297,204 33.1:u", 95, "alarm", fps=10, rec=True)
 check("alarm rings", loud(w, 17, 29) > 150, loud(w, 17, 29))
 check("alarm: Stop stops it", loud(w, 40, 70) < 60, loud(w, 40, 70))
 check("alarm: changed on the same day, it rings again", loud(w, 77, 94) > 150, loud(w, 77, 94))
@@ -389,6 +475,31 @@ _, st, _, w2 = run(f"0:K40 {SET} {STOP}", 40, "alarm_vol", fps=10, rec=True)
 check("alarm: the volume stays as it was", st["vol"] == "0.40" and st["muted"] == "0", st)
 _, st, _, w = run(f"0:k {SET} {STOP}", 40, "alarm_mute", fps=10, rec=True)
 check("alarm: rings in silent mode and leaves it on", loud(w, 17, 29) > 150 and st["muted"] == "1", (loud(w, 17, 29), st))
+_, _, state, _ = run(f"0:K40 {SET} {STOP}", 40, "alarm_daily", fps=10)
+check("alarm: one for every day stays on", between(state, "on") == 1 and between(state, "snoozed") == 0, state)
+ONCE = SET.replace("0.8:d350,122 0.85:u", "0.3:d150,122 0.35:u " + " ".join(f"{0.4 + i * 0.05:.2f}:d{66 + 55 * i},262 {0.42 + i * 0.05:.2f}:u" for i in range(7)) + " 0.85:d313,340 0.9:u 1:d350,122 1.05:u")
+_, _, state, _ = run(f"0:K40 {ONCE} {STOP}", 40, "alarm_once", fps=50)
+check("alarm: one for once is off after it rang", between(state, "days") == 0 and between(state, "on") == 0, state)
+_, st, state, w = run(f"0:K40 {SET} 25:P 38:oalarm", 40, "alarm_snooze", fps=10, rec=True)
+check("alarm: a side button snoozes it", between(state, "snoozed") == 1 and loud(w, 27, 38) < 60, (state, loud(w, 27, 38)))
+_, st, state, _ = run(f"0:K40 {SET} 30:d233,264 30.1:u", 580, "alarm_back", fps=10)
+check("alarm: it comes back after the snooze", int(st["display"]) == 100 and "Snooze" not in st["lint"], st)
+_, st, _, _ = run(f"0:K40 {SET}", 1700, "alarm_alone", fps=5)
+check("alarm: nobody came: it does not ring for ever", st["display"] == "0" and st["vol"] == "0.40", st)
+
+# ---------- every QR code can be read (Apple's Vision, as in the iPhone's camera; only on a Mac) ----------
+reader = os.path.join(os.path.dirname(os.path.abspath(sim)), "qr_read")
+if sys.platform == "darwin" and not os.path.exists(reader):
+    subprocess.run(["swiftc", "-O", os.path.join(os.path.dirname(os.path.abspath(__file__)), "../tools/qr_read.swift"), "-o", reader])
+if os.path.exists(reader):
+    LINKS = ["https://t.me/example_name", "https://www.instagram.com/example.name/", "https://example.com/" + "a" * 90, "https://example.com/" + "b" * 179]
+    for link in LINKS:
+        for t in range(8):
+            run(f"0:H{t} 0:q{link} 0.2:oqr", 1.4, "qr")
+            got = subprocess.run([reader, os.path.join(tmp, "qr.png")], capture_output=True, text=True).stdout.strip()
+            check(f"QR: a phone reads {len(link)} letters in theme {t}", got == link, got)
+else:
+    print("skip  QR codes: no reader here")
 
 print("\nall ok" if ok else "\nFAILED")
 sys.exit(0 if ok else 1)

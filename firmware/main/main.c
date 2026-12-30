@@ -109,6 +109,8 @@ static void keep_now(void)
     int light = bright, steps = step_count(), best = step_best(), day = step_day_key();
     float vol = sound_level();
     weather_nvs_t w = weather;
+    tools_keep_t tools;
+    tools_keep(&tools);
     tool_alarm_get(&ah, &am, &aon);
     if (pr) *pr = profile;
     ui_unlock();
@@ -121,6 +123,7 @@ static void keep_now(void)
         nvs_set_u8(h, "mute", (uint8_t)mute);
         nvs_set_u8(h, "vol", (uint8_t)(vol * 100 + 0.5f));
         nvs_set_i8(h, "alh", (int8_t)ah), nvs_set_i8(h, "alm", (int8_t)am), nvs_set_u8(h, "alon", aon);
+        nvs_set_blob(h, "tools", &tools, sizeof tools);
         nvs_set_i32(h, "steps", steps);
         nvs_set_i16(h, "goal", (int16_t)10000);
         nvs_set_i16(h, "best", (int16_t)best);
@@ -187,8 +190,11 @@ static void settings_load(void)
         if (nvs_get_i16(h, "best", &best) == ESP_OK) step_set_best(best);
         if (nvs_get_i32(h, "day", &day) == ESP_OK) step_set_day_key((int)day);
         if (nvs_get_i8(h, "alh", &alh) == ESP_OK && nvs_get_i8(h, "alm", &alm) == ESP_OK) {
-            if (nvs_get_u8(h, "alon", &aon) == ESP_OK) tool_alarm_set(alh, alm, aon != 0);
+            if (nvs_get_u8(h, "alon", &aon) == ESP_OK) tool_alarm_set(alh, alm, aon != 0); /* from before "tools" */
         }
+        tools_keep_t tools = {0};
+        size_t tn = sizeof tools;
+        if (nvs_get_blob(h, "tools", &tools, &tn) == ESP_OK) tools_restore(&tools);
         nvs_get_i64(h, "epoch", &epoch);
         if (nvs_get_blob(h, "profile", &profile, &n) != ESP_OK || n != sizeof profile) n = 0;
         nvs_close(h);
@@ -847,14 +853,16 @@ static void slide_show(const slide_frame_t *f)
 
 static void panel_task(void *arg)
 {
+    int shown = -1;
     for (;;) {
         xSemaphoreTake(stream_req, portMAX_DELAY);
-        if (panel_want != panel_lit || bright_changed) { /* on or off: from here, so nothing else talks to the panel meanwhile */
-            bright_changed = false;
+        int light = power_light(bright); /* the flashlight's first and last frames change it */
+        if (panel_want != panel_lit || bright_changed || light != shown) { /* on or off: from here, so nothing else talks to the panel meanwhile */
+            bright_changed = false, shown = light;
             int was = panel_lit;
             panel_lit = panel_want;
             if (!panel_lit != !was) panel_power(panel_lit);
-            if (panel_lit) brightness(bright * panel_lit / 100);
+            if (panel_lit) brightness(light * panel_lit / 100);
             ESP_LOGI(TAG, "screen %s", !panel_lit ? "off" : panel_lit < 100 ? "dimmed" : "on");
         }
         if (!frame_ready) { slide_out(); continue; }
@@ -1076,8 +1084,7 @@ void app_main(void)
     weather_load();
     tool_settings_brightness(bright);
     tools_on_brightness(settings_bright);
-    tools_on_alarm_save(settings_save);
-    tools_on_settings_save(settings_save);
+    tools_on_save(settings_save);
     clock_show();
     ui_unlock();
     xTaskCreatePinnedToCore(lvgl_task, "lvgl", 8192, NULL, 6, &lvgl_task_h, 0); /* core 0 */

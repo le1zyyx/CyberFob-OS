@@ -1376,6 +1376,7 @@ void phone_bt_open(lv_obj_t *scr)
     bt.info = th_text_at(scr, th->tiny, th_mute(), "", -1, 278);
     th_button_at(scr, 48, 310, 184, "Reconnect", true, bt_reconnect);
     bt.forget = th_button_at(scr, 240, 310, 178, "Forget all", false, bt_forget);
+    lv_obj_set_height(lv_obj_get_child(scr, -2), 56), lv_obj_set_height(bt.forget, 56);
     bt_update(NULL);
     bt.timer = lv_timer_create(bt_update, 1000, NULL);
 }

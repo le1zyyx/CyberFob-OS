@@ -53,6 +53,7 @@ typedef struct {
     void (*imu)(float ax, float ay, float az, float dt);
     void (*gyro)(float gx, float gy, float gz, float dt);
     bool (*button)(int id);
+    bool (*back)(void); /* a swipe down on an inner page: true if it went back to the app's first one */
     void (*button_up)(int id);
     bool vertical;  /* the app uses vertical drags itself: no swipe-down back */
     int awake;      /* s without a touch before the screen may sleep; it stays open meanwhile. 0: the usual timeout, then home */

@@ -28,7 +28,7 @@ Facts from the device log (2026-12-30, 892 one-minute rows, old firmware):
 - [x] AXP2101 settings read from the device: 200 mA to 4.2 V, kept. Precharge and end-of-charge current were at the chip's default 125 mA, now 50 and 25 mA as in the board maker's example (1.2.1)
 - Note: battery temperature does not limit charging (register 50 bit 4 is set at the factory, its sensor current is off). Left as it is.
 - [x] Device: `pmu` shows 61=02 and 63=11 (read on 1.3.0; the board still ran 1.2.0 before that)
-- [ ] Device: a full charge ends
+- [x] Device: a full charge ends (100%, 4166 mV, charger "done", 1.3.0)
 - [x] Device: the button and a touch wake it without USB (tested on 1.2.0)
 - [x] Log charger state, TS and VBUS (`pmu`, also at boot)
 - [x] Show charging on the watchface, in the menu and on a charging screen
@@ -71,15 +71,18 @@ menu scroll 12 ms (35 fps), Matrix face 44 ms, Analog 28 ms.
 - [x] The watch silent on USB after a crash: the Mac kept a dead link, `tools/usb_reset.c` brings it back
 Tried and dropped: drawing in strips in internal RAM (analog 28 -> 55 ms), LVGL's hot code in IRAM (does not fit).
 
-## Phase 4: Daily apps
-- [ ] Shared buttons, sliders, pickers and sizes
-- [ ] Passwords: length picker, symbols, remember options, hide after a while; no history
-- [ ] Calculator like Apple Watch: big keys, press feedback, repeated "="
-- [ ] Flashlight: full panel brightness, clear way to exit
-- [ ] Time tab: timer with a "time is up" screen, stopwatch with buttons, alarms with days, repeat and snooze
-- [ ] Screen and sound sliders
-- [ ] Settings: theme and face pickers with preview, Bluetooth page, notifications
-- [ ] Quick QR: check that phones read every code
+## Phase 4: Daily apps - done in the simulator, not on the watch yet
+- [x] Shared keys, chips, sliders, number wheels and lists in `ui/controls.c`, all at least 48 px
+- [x] Passwords: 4-24 long, letters / digits / symbols, the choice is remembered, hidden after 30 s; no history
+- [x] Calculator: bigger keys, delete key, the waiting sign lights up, repeated "=", goes on where you left it
+- [x] Flashlight: the panel at 100% whatever the setting, a cross to exit, drag left / right for light
+- [x] Timer, Stopwatch and Alarms are three apps now: tabs at 48 px did not fit a round screen
+- [x] "Time is up" screen; up to 5 alarms with days or once, snooze 9 min; a forgotten alarm rings 3 times for 3 min, then stops
+- [x] Light and sound sliders with - and +; silent mode
+- [x] Settings: face and theme pickers with real pictures, screen timeout, messages, Bluetooth
+- [x] Quick QR: codes read by Apple's Vision in all themes (`tools/qr_read.swift`); links over 119 letters gave an empty card, fixed
+- [ ] Device: flash, then: wheels and sliders under a finger, time to draw the previews, flashlight brightness, settings kept after a restart (`tools` in NVS), the old alarm still there
+- [ ] Device: scan a code from the glass with the iPhone
 
 ## Phase 5: Games
 - [ ] Shared: best scores, pause, restart, clear exit

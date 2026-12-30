@@ -21,233 +21,61 @@ static lv_obj_t *dot(lv_obj_t *parent, int x, int y, int size, uint32_t color)
     return th_box(parent, x - size / 2, y - size / 2, size, size, LV_RADIUS_CIRCLE, color);
 }
 
-/* ================= timer: custom H:M:S, keeps running when you leave ================= */
+/* ================= torch: the whole glass as a lamp ================= */
 
 static struct {
-    int set_sec; /* configured duration */
-    bool running, open;
-    uint32_t end_tick, left_ms; /* left_ms when paused */
-    lv_obj_t *arc, *time, *start, *h, *m, *s;
-    lv_timer_t *ui;
-} tm_ = {.set_sec = 300, .left_ms = 300000};
-static uint32_t timer_left(void)
-{
-    if (!tm_.running) return tm_.left_ms;
-    int32_t left = (int32_t)(tm_.end_tick - lv_tick_get());
-    return left > 0 ? (uint32_t)left : 0;
-}
-
-static void timer_sync_labels(void)
-{
-    if (!tm_.h) return;
-    int sec = tm_.set_sec; if (sec < 0) sec = 0;
-    lv_label_set_text_fmt(tm_.h, "%02dh", sec / 3600);
-    lv_label_set_text_fmt(tm_.m, "%02dm", (sec / 60) % 60);
-    lv_label_set_text_fmt(tm_.s, "%02ds", sec % 60);
-}
-
-static void timer_ui(lv_timer_t *t)
-{
-    (void)t;
-    if (!tm_.open) return;
-    uint32_t left = timer_left();
-    bool fresh = !tm_.running && left == (uint32_t)tm_.set_sec * 1000U;
-    unsigned sec = (unsigned)(left / 1000);
-    if (tm_.time) lv_label_set_text_fmt(tm_.time, "%02u:%02u:%02u", sec / 3600, (sec / 60) % 60, sec % 60);
-    if (tm_.start) lv_label_set_text(lv_obj_get_child(tm_.start, 0), tm_.running ? LV_SYMBOL_PAUSE : LV_SYMBOL_PLAY);
-    if (tm_.arc) {
-        uint32_t total = (uint32_t)tm_.set_sec * 1000U;
-        int pct = total ? (int)(left * 100 / total) : 0;
-        if (pct < 0) pct = 0;
-        if (pct > 100) pct = 100;
-        lv_bar_set_value(tm_.arc, pct, LV_ANIM_OFF); /* reused as bar */
-    }
-    if (tm_.h) {
-        if (fresh) { lv_obj_clear_state(tm_.h, LV_STATE_DISABLED); lv_obj_clear_state(tm_.m, LV_STATE_DISABLED); lv_obj_clear_state(tm_.s, LV_STATE_DISABLED); }
-        else { lv_obj_add_state(tm_.h, LV_STATE_DISABLED); lv_obj_add_state(tm_.m, LV_STATE_DISABLED); lv_obj_add_state(tm_.s, LV_STATE_DISABLED); }
-    }
-}
-
-static void timer_watch(lv_timer_t *t) /* runs always: rings even when the app is closed */
-{
-    (void)t;
-    if (tm_.running && timer_left() == 0) {
-        tm_.running = false;
-        tm_.left_ms = (uint32_t)tm_.set_sec * 1000U;
-        power_wake();
-        shell_home();
-        sound_play(SFX_ALARM);
-    }
-}
-
-static void timer_apply_set(void)
-{
-    if (tm_.set_sec < 1) tm_.set_sec = 1;
-    if (tm_.set_sec > 23 * 3600 + 59 * 60 + 59) tm_.set_sec = 23 * 3600 + 59 * 60 + 59;
-    tm_.left_ms = (uint32_t)tm_.set_sec * 1000U;
-    timer_sync_labels();
-    timer_ui(NULL);
-}
-
-static void timer_adj(lv_event_t *e)
-{
-    if (tm_.running || timer_left() != (uint32_t)tm_.set_sec * 1000U) return;
-    int delta = (int)(intptr_t)lv_event_get_user_data(e);
-    tm_.set_sec += delta;
-    timer_apply_set();
-}
-
-static void timer_preset(lv_event_t *e)
-{
-    if (tm_.running) return;
-    tm_.set_sec = (int)(intptr_t)lv_event_get_user_data(e);
-    timer_apply_set();
-}
-
-static void timer_start(lv_event_t *e)
-{
-    (void)e;
-    if (tm_.running) { tm_.left_ms = timer_left(); tm_.running = false; }
-    else {
-        if (timer_left() == 0) tm_.left_ms = (uint32_t)tm_.set_sec * 1000U;
-        tm_.end_tick = lv_tick_get() + tm_.left_ms;
-        tm_.running = true;
-    }
-    timer_ui(NULL);
-}
-
-static void timer_reset(lv_event_t *e)
-{
-    (void)e;
-    tm_.running = false;
-    tm_.left_ms = (uint32_t)tm_.set_sec * 1000U;
-    timer_sync_labels();
-    timer_ui(NULL);
-}
-
-/* top: start and pause; bottom: reset a used timer, or leave a fresh one */
-static bool timer_button(int id)
-{
-    bool fresh = !tm_.running && timer_left() == (uint32_t)tm_.set_sec * 1000U;
-    if (id == FOB_BTN_PWR) timer_start(NULL);
-    else if (!fresh) timer_reset(NULL);
-    else return false;
-    return true;
-}
-
-static void timer_open(lv_obj_t *scr)
-{
-    if (!tm_.running && !tm_.left_ms) tm_.left_ms = (uint32_t)tm_.set_sec * 1000U;
-    tm_.open = true;
-    tm_.time = th_text(scr, th->big ? th->big : th->body, th->text, "00:05:00");
-    th_fit(tm_.time, 340);
-    lv_obj_align(tm_.time, LV_ALIGN_CENTER, 0, 137 - SCR / 2);
-
-    /* progress bar */
-    tm_.arc = (lv_obj_t *)lv_bar_create(scr); /* stored in arc field as bar */
-    lv_obj_set_size(tm_.arc, 240, 8);
-    lv_obj_align(tm_.arc, LV_ALIGN_TOP_MID, 0, 168);
-    lv_bar_set_range((lv_obj_t *)tm_.arc, 0, 100);
-    lv_obj_set_style_bg_color((lv_obj_t *)tm_.arc, lv_color_hex(th->faint), 0);
-    lv_obj_set_style_bg_color((lv_obj_t *)tm_.arc, lv_color_hex(th->accent), LV_PART_INDICATOR);
-    lv_obj_set_style_radius((lv_obj_t *)tm_.arc, 4, 0);
-    lv_obj_set_style_radius((lv_obj_t *)tm_.arc, 4, LV_PART_INDICATOR);
-
-    /* H M S adjust */
-    static const int deltas[] = {3600, 60, 1};
-    for (int i = 0; i < 3; i++) {
-        int x = (i - 1) * 86;
-        lv_obj_t *up = th_button(scr, "+", false, NULL);
-        lv_obj_set_size(up, 72, 48), lv_obj_set_style_min_height(up, 0, 0);
-        lv_obj_align(up, LV_ALIGN_TOP_MID, x, 182);
-        lv_obj_add_event_cb(up, timer_adj, LV_EVENT_CLICKED, (void *)(intptr_t)deltas[i]);
-        lv_obj_t *val = th_text(scr, th->body, th->text, "00");
-        lv_obj_align(val, LV_ALIGN_CENTER, x, 246 - SCR / 2);
-        if (i == 0) tm_.h = val; else if (i == 1) tm_.m = val; else tm_.s = val;
-        lv_obj_t *dn = th_button(scr, "-", false, NULL);
-        lv_obj_set_size(dn, 72, 48), lv_obj_set_style_min_height(dn, 0, 0);
-        lv_obj_align(dn, LV_ALIGN_TOP_MID, x, 262);
-        lv_obj_add_event_cb(dn, timer_adj, LV_EVENT_CLICKED, (void *)(intptr_t)(-deltas[i]));
-    }
-
-    /* presets */
-    static const int ps[] = {60, 180, 300, 600};
-    static const char *pn[] = {"1m", "3m", "5m", "10m"};
-    for (int i = 0; i < 4; i++) {
-        lv_obj_t *p = th_button(scr, pn[i], false, NULL);
-        lv_obj_set_size(p, 72, 48), lv_obj_set_style_min_height(p, 0, 0);
-        lv_obj_set_style_pad_hor(p, 0, 0);
-        lv_obj_align(p, LV_ALIGN_TOP_MID, i * 78 - 117, 318);
-        lv_obj_add_event_cb(p, timer_preset, LV_EVENT_CLICKED, (void *)(intptr_t)ps[i]);
-    }
-
-    tm_.start = th_button(scr, LV_SYMBOL_PLAY, true, timer_start);
-    lv_obj_set_size(tm_.start, 84, 56);
-    lv_obj_align(tm_.start, LV_ALIGN_TOP_MID, -50, 374);
-    lv_obj_t *reset = th_button(scr, LV_SYMBOL_REFRESH, false, timer_reset);
-    lv_obj_set_size(reset, 84, 56);
-    lv_obj_align(reset, LV_ALIGN_TOP_MID, 50, 374);
-
-    timer_sync_labels();
-    timer_ui(NULL);
-    tm_.ui = lv_timer_create(timer_ui, 200, NULL);
-}
-
-static void timer_close(void)
-{
-    if (tm_.ui) lv_timer_delete(tm_.ui);
-    tm_.ui = NULL;
-    tm_.arc = NULL;
-    tm_.time = NULL;
-    tm_.start = NULL;
-    tm_.h = tm_.m = tm_.s = NULL;
-    tm_.open = false;
-}
-
-/* ================= torch: the whole AMOLED as a lamp; tap for colour, drag up/down for brightness ================= */
-
-static struct {
-    lv_obj_t *scr, *hint;
-    int color;
+    lv_obj_t *scr, *exit;
+    int color, x;
     float level;
-    int32_t drag_y;
+    bool moved;
 } tc = {.level = 1};
 
 static void torch_paint(void)
 {
     static const uint32_t colors[] = {0xFFFFFF, 0xFFD9A0, 0xFF2A1A};
-    uint32_t c = colors[tc.color];
-    lv_obj_set_style_bg_image_src(tc.scr, NULL, 0);
-    lv_obj_set_style_bg_color(tc.scr, lv_color_make((uint8_t)((c >> 16 & 255) * tc.level), (uint8_t)((c >> 8 & 255) * tc.level),
-                                                    (uint8_t)((c & 255) * tc.level)), 0);
+    lv_color_t c = lv_color_mix(lv_color_hex(colors[tc.color]), lv_color_black(), (uint8_t)(tc.level * 255));
+    lv_obj_set_style_bg_color(tc.scr, c, 0);
+    th_fill(tc.exit, lv_color_to_u32(lv_color_mix(lv_color_black(), c, LV_OPA_20)) & 0xFFFFFF, 0x000000);
+    shell_state("torch color=%d light=%d", tc.color, (int)(tc.level * 100 + 0.5f));
 }
 
 static void torch_input(lv_event_t *e)
 {
     lv_event_code_t code = lv_event_get_code(e);
+    if (code != LV_EVENT_PRESSED && code != LV_EVENT_PRESSING && code != LV_EVENT_SHORT_CLICKED) return;
     lv_point_t p;
     lv_indev_get_point(lv_indev_active(), &p);
-    if (code == LV_EVENT_PRESSED) tc.drag_y = p.y;
+    if (code == LV_EVENT_PRESSED) tc.x = p.x, tc.moved = false;
     else if (code == LV_EVENT_PRESSING) {
-        tc.level = fmaxf(0.15f, fminf(1, tc.level - (p.y - tc.drag_y) / 300.0f));
-        tc.drag_y = p.y;
-        torch_paint();
-    } else if (code == LV_EVENT_SHORT_CLICKED) {
+        if (!tc.moved && LV_ABS(p.x - tc.x) < 12) return;
+        float was = tc.level;
+        if (tc.moved) tc.level = fmaxf(0.1f, fminf(1, tc.level + (p.x - tc.x) / 300.0f));
+        tc.moved = true, tc.x = p.x;
+        if (tc.level != was) torch_paint();
+    } else if (!tc.moved) {
         tc.color = (tc.color + 1) % 3;
         torch_paint();
     }
 }
 
+static void torch_exit(lv_event_t *e) { (void)e; shell_menu(); }
+
 static void torch_open(lv_obj_t *scr)
 {
-    tc.scr = scr;
+    tc.scr = scr, tc.level = 1;
+    power_full(true);
+    lv_obj_set_style_bg_image_src(scr, NULL, 0);
+    tc.exit = th_key(scr, SCR / 2 - 36, 366, 72, 72, th->body, LV_SYMBOL_CLOSE, 0, 0, torch_exit, NULL);
+    lv_obj_set_style_radius(tc.exit, LV_RADIUS_CIRCLE, 0);
     torch_paint();
-    tc.hint = th_text(scr, th->small, 0x777777, "Tap: color\nUp / down: light");
-    lv_obj_center(tc.hint);
-    lv_obj_fade_out(tc.hint, 600, 1800);
+    lv_obj_t *hint = th_text(scr, th->small, 0x666666, "Tap: color\nLeft / right: light");
+    lv_obj_center(hint);
+    lv_obj_fade_out(hint, 600, 2500);
     lv_obj_add_flag(scr, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(scr, torch_input, LV_EVENT_ALL, NULL);
 }
+
+static void torch_close(void) { power_full(false); }
 
 /* ================= quick QR: your links to show people; swipe left/right ================= */
 /* Built here with qrcodegen at HIGH error correction (30%) instead of lv_qrcode (15%),
@@ -277,7 +105,10 @@ static void qr_render(int i)
     uint32_t *px = (uint32_t *)qr.buf[i]->data, size = qr.size;
     uint32_t light = TH_TERMINAL ? 0xFF000000 | th->text : 0xFFFFFFFF, dark = TH_TERMINAL ? 0xFF000000 | th->bg : 0xFF000000;
     for (uint32_t i = 0; i < size * size; i++) px[i] = light;
-    if (!qrcodegen_encodeText(text, tmp, code, qrcodegen_Ecc_HIGH, 1, 10, qrcodegen_Mask_AUTO, true)) return;
+    if (!qrcodegen_encodeText(text, tmp, code, qrcodegen_Ecc_HIGH, 1, 10, qrcodegen_Mask_AUTO, true)) { /* a long link */
+        brand = BRAND_NONE; /* less correction: nothing may cover it */
+        if (!qrcodegen_encodeText(text, tmp, code, qrcodegen_Ecc_MEDIUM, 1, 10, qrcodegen_Mask_AUTO, true)) return;
+    }
     /* whole pixels per module and a quiet zone: four modules on white, the plate's 10 px edge in the terminal */
     int n = qrcodegen_getSize(code), m = TH_TERMINAL ? (int)(size - 20) / n : (int)size / (n + 4), off = ((int)size - m * n) / 2;
     for (int y = 0; y < n; y++)
@@ -409,203 +240,6 @@ static void qr_open(lv_obj_t *scr)
     lv_obj_add_flag(qr.pg[1], LV_OBJ_FLAG_HIDDEN);
     qr_fill(0, qr.i);
     qr_marks();
-}
-
-/* ================= stopwatch: top button starts and marks laps, bottom resets; tap pauses ================= */
-
-#define MAX_LAPS 99
-static struct {
-    bool running;
-    uint32_t start, acc; /* ms: when it last started, and what came before */
-    uint32_t laps[MAX_LAPS];
-    int n;
-    lv_obj_t *time, *cs, *list;
-    lv_timer_t *ui;
-    lv_obj_t *grid, *lap_rows[3], *foot; /* terminal */
-    th_cell_t tc[147];
-    int drawn;
-} sw;
-
-static uint32_t sw_elapsed(void) { return sw.acc + (sw.running ? lv_tick_elaps(sw.start) : 0); }
-
-static void sw_draw_term(void)
-{
-    uint32_t e = sw_elapsed();
-    char t[32];
-    snprintf(t, sizeof t, "%02u:%02u", (unsigned)(e / 60000 % 100), (unsigned)(e / 1000 % 60));
-    th_blocks_show(sw.grid, sw.tc, t, sw.running || !e ? th->text : th->dim);
-    lv_label_set_text_fmt(sw.cs, ".%02u", (unsigned)(e / 10 % 100));
-    int state = sw.n * 4 + sw.running * 2 + (e > 0);
-    if (state == sw.drawn) return;
-    sw.drawn = state;
-    for (int k = 0; k < 3; k++) { /* the last three laps, newest first */
-        int i = sw.n - 1 - k;
-        if (i < 0) { lv_label_set_text(sw.lap_rows[k], ""); continue; }
-        uint32_t lap = sw.laps[i] - (i ? sw.laps[i - 1] : 0);
-        char key[16];
-        snprintf(key, sizeof key, "lap %02d", i + 1);
-        snprintf(t, sizeof t, "%02u:%02u.%02u", (unsigned)(lap / 60000), (unsigned)(lap / 1000 % 60), (unsigned)(lap / 10 % 100));
-        th_leader(sw.lap_rows[k], key, t, 234);
-    }
-    lv_label_set_text(sw.foot, th_label(sw.running ? TH_UP " Lap   " TH_DOWN " Reset" : e ? TH_UP " Go on   " TH_DOWN " Reset"
-                                                                                       : TH_UP " Start   " TH_DOWN " Back"));
-}
-
-static void sw_draw(lv_timer_t *t)
-{
-    (void)t;
-    if (!sw.time) return;
-    if (TH_TERMINAL) { sw_draw_term(); return; }
-    uint32_t e = sw_elapsed();
-    lv_label_set_text_fmt(sw.time, "%02u:%02u", (unsigned)(e / 60000 % 100), (unsigned)(e / 1000 % 60));
-    lv_label_set_text_fmt(sw.cs, ".%02u", (unsigned)(e / 10 % 100));
-    char buf[160] = "", line[48];
-    for (int i = sw.n - 1; i >= 0 && i >= sw.n - 3; i--) { /* the last three laps, newest first */
-        uint32_t lap = sw.laps[i] - (i ? sw.laps[i - 1] : 0);
-        snprintf(line, sizeof line, "%sLap %d   %02u:%02u.%02u", buf[0] ? "\n" : "", i + 1, (unsigned)(lap / 60000),
-                 (unsigned)(lap / 1000 % 60), (unsigned)(lap / 10 % 100));
-        strncat(buf, line, sizeof buf - strlen(buf) - 1);
-    }
-    lv_label_set_text(sw.list, th_label(buf));
-    lv_obj_set_style_text_color(sw.time, lv_color_hex(sw.running || !e ? th->text : th->dim), 0);
-}
-
-static bool sw_button(int id)
-{
-    if (id == FOB_BTN_PWR) { /* start, then a lap mark every press */
-        if (!sw.running) sw.start = lv_tick_get(), sw.running = true;
-        else if (sw.n < MAX_LAPS) sw.laps[sw.n++] = sw_elapsed();
-    } else { /* reset, or leave once there is nothing to reset */
-        if (!sw.running && !sw_elapsed()) return false;
-        sw.running = false, sw.acc = 0, sw.n = 0;
-    }
-    sw_draw(NULL);
-    return true;
-}
-
-static void sw_tap(lv_event_t *e) /* pause and go on */
-{
-    (void)e;
-    if (sw.running) sw.acc = sw_elapsed(), sw.running = false;
-    else if (sw.acc) sw.start = lv_tick_get(), sw.running = true;
-    sw_draw(NULL);
-}
-
-static void sw_open(lv_obj_t *scr)
-{
-    if (TH_TERMINAL) {
-        th_blocks(sw.tc, 97, 112, "00:00", 11, 9);
-        sw.grid = th_cells(scr, sw.tc, 147);
-        sw.time = sw.grid; /* "open" */
-        sw.cs = th_text_at(scr, th->body, th->dim, "", -1, 194);
-        const uint32_t ink[3] = {th->text, th->dim, th->mute};
-        for (int k = 0; k < 3; k++) sw.lap_rows[k] = th_text_at(scr, th->tiny, ink[k], "", 116, 237 + k * 26);
-        th_text_at(scr, th->tiny, th->mute, "Tap: pause", -1, 341);
-        sw.foot = th_footer(scr, "", 367);
-        sw.drawn = -1;
-        lv_obj_add_flag(scr, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_event_cb(scr, sw_tap, LV_EVENT_SHORT_CLICKED, NULL);
-        sw_draw(NULL);
-        sw.ui = lv_timer_create(sw_draw, 33, NULL);
-        return;
-    }
-    sw.time = th_text(scr, th->digits, th->text, "");
-    lv_obj_align(sw.time, LV_ALIGN_CENTER, 0, -60);
-    sw.cs = th_text(scr, th->body, th->dim, "");
-    lv_obj_align(sw.cs, LV_ALIGN_CENTER, 0, 4);
-    sw.list = th_text(scr, th->small, th->text, "");
-    lv_obj_align(sw.list, LV_ALIGN_CENTER, 0, 74);
-    lv_obj_add_flag(scr, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(scr, sw_tap, LV_EVENT_SHORT_CLICKED, NULL);
-    sw_draw(NULL);
-    sw.ui = lv_timer_create(sw_draw, 33, NULL);
-}
-
-static void sw_close(void)
-{
-    lv_timer_delete(sw.ui);
-    sw.time = NULL;
-}
-
-/* ================= timer + stopwatch: one menu item ================= */
-static struct { lv_obj_t *scr; int mode; } clock_app; /* 0=pick, 1=timer, 2=stopwatch */
-
-static void clock_show(void);
-
-static void clock_pick(lv_event_t *e)
-{
-    int next = (int)(intptr_t)lv_event_get_user_data(e);
-    if (next == clock_app.mode) return;
-    if (clock_app.mode == 1) timer_close();
-    else if (clock_app.mode == 2) sw_close();
-    else if (clock_app.mode == 3) tool_alarm_close();
-    clock_app.mode = next;
-    clock_show();
-}
-
-static void clock_show(void)
-{
-    lv_obj_t *scr = clock_app.scr;
-    if (!scr) return;
-    int mode = clock_app.mode ? clock_app.mode : 1;
-    lv_obj_clean(scr);
-    th_screen(scr);
-    clock_app.mode = mode;
-    if (mode == 1) timer_open(scr);
-    else if (mode == 2) sw_open(scr);
-    else tool_alarm_open(scr);
-
-    /* tabs on top (drawn last so they stay clickable above content) */
-    static const char *names[] = {"Timer", "Stopwatch", "Alarm"};
-    for (int i = 0; i < 3; i++) {
-        bool on = (mode == i + 1);
-        lv_obj_t *b = lv_button_create(scr);
-        lv_obj_set_size(b, i == 1 ? 140 : 84, 40);
-        lv_obj_set_style_pad_hor(b, 0, 0);
-        lv_obj_align(b, LV_ALIGN_TOP_MID, (i - 1) * 116, 60);
-        lv_obj_set_style_radius(b, th->radius, 0);
-        lv_obj_set_style_bg_opa(b, LV_OPA_COVER, 0);
-        lv_obj_set_style_bg_color(b, lv_color_hex(0x141414), 0);
-        lv_obj_set_style_border_width(b, 1, 0);
-        lv_obj_set_style_border_color(b, lv_color_hex(on ? th->accent : 0x2A2A2A), 0);
-        lv_obj_set_style_shadow_width(b, 0, 0);
-        lv_obj_add_flag(b, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_event_cb(b, clock_pick, LV_EVENT_CLICKED, (void *)(intptr_t)(i + 1));
-        lv_obj_t *l = th_text(b, th->tiny ? th->tiny : th->small, on ? th->text : th->dim, names[i]);
-        lv_obj_center(l);
-        lv_obj_move_foreground(b);
-    }
-}
-
-static void clock_open(lv_obj_t *scr)
-{
-    clock_app.scr = scr;
-    clock_app.mode = 1;
-    clock_show();
-}
-
-static void clock_close(void)
-{
-    if (clock_app.mode == 1) timer_close();
-    else if (clock_app.mode == 2) sw_close();
-    else if (clock_app.mode == 3) tool_alarm_close();
-    clock_app.mode = 0;
-    clock_app.scr = NULL;
-}
-
-static bool clock_button(int id)
-{
-    if (clock_app.mode == 1) return timer_button(id);
-    if (clock_app.mode == 2) return sw_button(id);
-    /* alarm tab: top toggles, bottom no-op */
-    if (clock_app.mode == 3) {
-        if (id == FOB_BTN_PWR) {
-            tool_alarm_toggle();
-            return true;
-        }
-        return false;
-    }
-    return false;
 }
 
 /* ================= noise: a sound level meter for the studio, the colour says how quiet it is ================= */
@@ -1100,10 +734,15 @@ static void e8_open(lv_obj_t *scr)
 
 const app_t apps[] = {
     /* top: daily tools */
-    {.id = "settings", .name = "Settings", .icon = ICON_GEAR, .color = 0x8E8E93, .open = tool_settings_open, .close = tool_settings_close},
+    {.id = "settings", .name = "Settings", .icon = ICON_GEAR, .color = 0x8E8E93, .open = tool_settings_open, .close = tool_settings_close,
+     .button = tool_settings_button, .back = tool_settings_back},
     {.id = "calc", .name = "Calculator", .icon = ICON_CALC, .color = 0x30D158, .open = tool_calc_open, .close = tool_calc_close},
-    {.id = "torch", .name = "Flashlight", .icon = ICON_TORCH, .color = 0xFFD600, .open = torch_open, .awake = 600},
-    {.id = "timer", .name = "Clock", .icon = ICON_TIMER, .color = 0xFF9230, .open = clock_open, .close = clock_close, .button = clock_button, .awake = 120},
+    {.id = "torch", .name = "Flashlight", .icon = ICON_TORCH, .color = 0xFFD600, .open = torch_open, .close = torch_close, .awake = 600},
+    {.id = "timer", .name = "Timer", .icon = ICON_TIMER, .color = 0xFF9230, .open = timer_open, .close = timer_close, .button = timer_button, .awake = 120},
+    {.id = "stopwatch", .name = "Stopwatch", .icon = ICON_STOPWATCH, .color = 0x3CD3FE, .open = stopwatch_open, .close = stopwatch_close,
+     .button = stopwatch_button, .awake = 120},
+    {.id = "alarm", .name = "Alarms", .icon = ICON_ALARM, .color = 0xFF9F0A, .open = alarms_open, .close = alarms_close, .button = alarms_button,
+     .back = alarms_back},
     {.id = "pass", .name = "Passwords", .icon = ICON_KEY, .color = 0xFF453A, .open = tool_pass_open, .close = tool_pass_close, .awake = 60},
     {.id = "noise", .name = "Noise", .icon = ICON_NOISE, .color = 0x34C759, .open = nz_open, .close = nz_close, .awake = 600},
     {.id = "display", .name = "Display", .icon = ICON_WHEEL, .color = 0xFF9F0A, .open = tool_display_open, .close = tool_display_close},
@@ -1136,10 +775,9 @@ const app_t apps[] = {
     {.id = "eight", .name = "Magic 8 ball", .icon = ICON_EIGHT, .color = 0x5E5CE6, .open = e8_open, .close = e8_close, .imu = e8_imu, .button = e8_button, .awake = 120, .group = "games"},
 };
 const int app_total = sizeof apps / sizeof apps[0];
-const int app_count = 14; /* the games and hidden apps above are not in the menu */
+const int app_count = 16; /* the games and hidden apps above are not in the menu */
 
 void apps_init(void)
 {
-    lv_timer_create(timer_watch, 250, NULL);
-    tools_init();
+    timers_init();
 }

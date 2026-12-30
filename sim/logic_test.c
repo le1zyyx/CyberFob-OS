@@ -1,4 +1,5 @@
 /* Headless checks of the pure logic: the pedometer, the generator, the battery and lift-to-wake. The screens are covered by sim/check.py. */
+#include "alarms.h"
 #include "battery.h"
 #include "clock.h"
 #include "imu.h"
@@ -44,6 +45,31 @@ static void battery(void)
         int p = battery_from_mv(mv);
         assert(p >= was && p <= 100), was = p;
     }
+}
+
+static void alarms(void)
+{
+    int64_t mon = 4 * 1440; /* Monday 5 January 1970, 00:00 */
+    alarm_t a = {.h = 7, .m = 30, .days = 0x1F, .on = 1};
+    assert(alarm_at(&a, mon + 450) && !alarm_at(&a, mon + 451) && !alarm_at(&a, mon + 5 * 1440 + 450));
+    assert(alarm_wait(&a, mon) == 450 && alarm_wait(&a, mon + 450) == 1440); /* in its own minute: the next day */
+    assert(alarm_wait(&a, mon + 4 * 1440 + 451) == 3 * 1440 - 1);            /* Friday evening: on Monday */
+    a.days = 0;
+    assert(alarm_wait(&a, mon + 451) == 1439);
+    a.days = 1;
+    assert(alarm_wait(&a, mon + 450) == 7 * 1440);
+    a.on = 0;
+    assert(alarm_wait(&a, mon) == -1 && !alarm_at(&a, mon + 450));
+    assert(alarm_from(100, 100) == 101 && alarm_from(100, 101) == 101); /* minute by minute */
+    assert(alarm_from(100, 103) == 101 && alarm_from(179, 240) == 180); /* a sync, summer time: nothing is skipped */
+    assert(alarm_from(240, 180) > 180);                                 /* winter time: not twice */
+    assert(alarm_from(0, 5000) == 5000 && alarm_from(5000, 100) == 100);
+    char t[40];
+    alarm_days(0, t, sizeof t), assert(!strcmp(t, "Once"));
+    alarm_days(0x7F, t, sizeof t), assert(!strcmp(t, "Every day"));
+    alarm_days(0x1F, t, sizeof t), assert(!strcmp(t, "Workdays"));
+    alarm_days(0x11, t, sizeof t), assert(!strcmp(t, "Mon Fri"));
+    alarm_days(0x3F, t, sizeof t), assert(!strcmp(t, "Mo Tu We Th Fr Sa"));
 }
 
 /* s seconds at one pose (degrees the screen is tilted up from lying flat); swing: degrees at the walking pace, bump: g */
@@ -133,15 +159,21 @@ int main(void)
 
     char pw[32];
     for (int i = 0; i < 200; i++) {
-        rng_password(pw, 16, true, true);
+        rng_password(pw, 16, true, true, true);
         assert(strlen(pw) == 16);
         assert(has(pw, "23456789"));
         assert(has(pw, "!@#$%^&*_-+=?"));
         assert(!has(pw, "O0Il1"));
         assert(!has(pw, " "));
     }
-    rng_password(pw, 2, false, false); /* clamped to 4 */
-    assert(strlen(pw) == 4);
+    rng_password(pw, 2, false, false, false); /* clamped to 4 */
+    assert(strlen(pw) == 4 && !has(pw, "0123456789!@#$%^&*_-+=?"));
+    for (int i = 0; i < 200; i++) {
+        rng_password(pw, 24, false, true, false);
+        assert(strlen(pw) == 24 && strspn(pw, "0123456789") == 24);
+        rng_password(pw, 4, true, true, true);
+        assert(strlen(pw) == 4 && has(pw, "23456789") && has(pw, "!@#$%^&*_-+=?"));
+    }
     for (int i = 0; i < 200; i++) {
         rng_pin(pw, 6);
         assert(strlen(pw) == 6);

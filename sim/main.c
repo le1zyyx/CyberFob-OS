@@ -19,6 +19,7 @@
                   w<temp>        weather data from the web panel
                   t<0|1>         the time is sure or not
                   r<seed>        the random numbers of the games
+                  q<url>         the link in Quick QR
                   Y              next menu style
                   Z              "Updating" on top
                   L<0|1|2> N C<0|1> M<0|1>  the fake iPhone
@@ -33,6 +34,7 @@
 #include "lvgl.h"
 #include "src/misc/lv_text_private.h"
 #include "power.h"
+#include "profile.h"
 #include "shell.h"
 #include "slide.h"
 #include "sound.h"
@@ -219,6 +221,7 @@ static void run_event(const char *ev)
     else if (ev[0] == 'a' && sscanf(ev + 1, "%f,%f,%f", &acc[0], &acc[1], &acc[2]) == 3) {}
     else if (ev[0] == 'g' && sscanf(ev + 1, "%f,%f,%f", &gyro[0], &gyro[1], &gyro[2]) == 3) {}
     else if (ev[0] == 'X') fake_host(atoi(ev + 1));
+    else if (ev[0] == 'q') snprintf(profile.link[0].url, sizeof profile.link[0].url, "%s", ev + 1), profile_changed();
     else if ((ev[0] == 'd' || ev[0] == 'm') && sscanf(ev + 1, "%d,%d", &x, &y) == 2) {
         ptr.x = x;
         ptr.y = y;
