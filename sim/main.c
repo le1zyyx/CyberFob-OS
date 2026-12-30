@@ -16,8 +16,10 @@
                   f<0..4>        the watchface
                   T<hours>       jump the wall clock (the run starts at 2026-10-10 12:00 UTC)
                   H<n>           theme 0..7
+                  w<temp>        weather data from the web panel
+                  r<seed>        the random numbers of the games
                   Y              next menu style
-                  Z              "Обновление" on top
+                  Z              "Updating" on top
                   L<0|1|2> N C<0|1> M<0|1>  the fake iPhone
                   X<0|1|2>       the fake computer
                   R              reset the pedometer
@@ -25,8 +27,10 @@
 #include "fakephone.h"
 #include "battery.h"
 #include "charge.h"
+#include "extra.h"
 #include "mic.h"
 #include "lvgl.h"
+#include "src/misc/lv_text_private.h"
 #include "power.h"
 #include "shell.h"
 #include "sound.h"
@@ -107,6 +111,73 @@ static void to_rgb(void)
         }
 }
 
+/* what a person would see wrong on this screen: letters the font does not have, Cyrillic, texts and buttons on
+   top of each other. The first of each kind is named. */
+static struct { int glyphs, cyr, cross; char what[160]; } lint;
+static struct { lv_obj_t *o; lv_area_t a; bool button; } seen[256];
+static int seen_n;
+
+static void lint_note(const char *kind, const char *a, const char *b)
+{
+    size_t n = strlen(lint.what);
+    if (n < 100) snprintf(lint.what + n, sizeof lint.what - n, " [%s %.24s|%.24s]", kind, a, b);
+}
+
+static const char *lint_name(lv_obj_t *o)
+{
+    if (lv_obj_check_type(o, &lv_label_class)) return lv_label_get_text(o);
+    lv_obj_t *l = lv_obj_get_child(o, 0);
+    return l && lv_obj_check_type(l, &lv_label_class) ? lv_label_get_text(l) : "button";
+}
+
+static void lint_walk(lv_obj_t *o)
+{
+    if (lv_obj_has_flag(o, LV_OBJ_FLAG_HIDDEN)) return;
+    bool label = lv_obj_check_type(o, &lv_label_class), button = lv_obj_check_type(o, &lv_button_class);
+    if ((label || button) && lv_obj_is_visible(o) && seen_n < 256) {
+        lv_area_t a;
+        lv_obj_get_coords(o, &a);
+        bool draws = button;
+        if (label) {
+            const lv_font_t *font = lv_obj_get_style_text_font(o, 0);
+            const char *t = lv_label_get_text(o);
+            uint32_t i = 0, c;
+            bool missing = false, cyr = false;
+            while ((c = lv_text_encoded_next(t, &i))) {
+                lv_font_glyph_dsc_t g;
+                if (c == '\n') continue;
+                draws |= c != ' ';
+                missing |= !lv_font_get_glyph_dsc(font, &g, c, 0) || g.is_placeholder;
+                cyr |= c >= 0x400 && c < 0x530;
+            }
+            if (missing) lint.glyphs++, lint_note("glyph", t, "");
+            if (cyr) lint.cyr++, lint_note("cyr", t, "");
+            lv_point_t sz;
+            lv_text_get_size(&sz, t, font, lv_obj_get_style_text_letter_space(o, 0), lv_obj_get_style_text_line_space(o, 0),
+                             lv_obj_get_style_width(o, 0) == LV_SIZE_CONTENT ? LV_COORD_MAX : lv_obj_get_content_width(o), LV_TEXT_FLAG_NONE);
+            int al = lv_obj_get_style_text_align(o, 0), w = lv_area_get_width(&a), cut = lv_font_get_line_height(font) / 5;
+            if (sz.x < w) a.x1 += al == LV_TEXT_ALIGN_RIGHT ? w - sz.x : al == LV_TEXT_ALIGN_CENTER ? (w - sz.x) / 2 : 0, a.x2 = a.x1 + sz.x - 1;
+            a.y1 += cut, a.y2 -= cut; /* the empty top and bottom of a line */
+        }
+        if (draws) seen[seen_n].o = o, seen[seen_n].a = a, seen[seen_n++].button = button;
+    }
+    for (uint32_t i = 0; i < lv_obj_get_child_count(o); i++) lint_walk(lv_obj_get_child(o, (int32_t)i));
+}
+
+static void lint_screen(lv_obj_t *root)
+{
+    seen_n = 0;
+    lint_walk(root);
+    for (int i = 0; i < seen_n; i++)
+        for (int k = i + 1; k < seen_n; k++) {
+            lv_area_t *a = &seen[i].a, *b = &seen[k].a;
+            if (a->x1 > b->x2 || b->x1 > a->x2 || a->y1 > b->y2 || b->y1 > a->y2) continue;
+            bool inside = false;
+            for (lv_obj_t *p = lv_obj_get_parent(seen[k].o); p; p = lv_obj_get_parent(p)) inside |= p == seen[i].o;
+            if (!inside) lint.cross++, lint_note("over", lint_name(seen[i].o), lint_name(seen[k].o));
+        }
+}
+
 static void run_event(const char *ev)
 {
     int x, y;
@@ -133,6 +204,8 @@ static void run_event(const char *ev)
     else if (ev[0] == 'H') shell_set_theme(atoi(ev + 1));
     else if (ev[0] == 'L' || ev[0] == 'N' || ev[0] == 'C' || ev[0] == 'M') fake_phone(ev[0], atoi(ev + 1));
     else if (ev[0] == 'T') clock_jump += atof(ev + 1) * 3600;
+    else if (ev[0] == 'r') lv_rand_set_seed((uint32_t)atoi(ev + 1));
+    else if (ev[0] == 'w') tool_weather_set(atoi(ev + 1), 3, 60, 4, (int[]){-3, -1, 2, 14}, (int[]){0, 3, 61, 71}, 4);
     else if (ev[0] == 'a' && sscanf(ev + 1, "%f,%f,%f", &acc[0], &acc[1], &acc[2]) == 3) {}
     else if (ev[0] == 'g' && sscanf(ev + 1, "%f,%f,%f", &gyro[0], &gyro[1], &gyro[2]) == 3) {}
     else if (ev[0] == 'X') fake_host(atoi(ev + 1));
@@ -238,6 +311,9 @@ int main(int argc, char **argv)
         fclose(f);
     }
     printf("%s: %d frames, UI work %.2f ms/frame on this Mac\n", out, frames + 1, busy * 1000 / (frames + 1));
+    lint_screen(lv_layer_top());
+    if (!seen_n) lint_screen(lv_screen_active());
+    printf("lint: glyphs=%d cyr=%d cross=%d%s\n", lint.glyphs, lint.cyr, lint.cross, lint.what);
     printf("status: screen=%s face=%d theme=%d steps=%d goal=%d display=%d asleep=%d timeout=%d muted=%d vol=%.2f phone=%s shots=%d %s\n",
            shell_where(), watch_face(), theme_index(), step_count(), step_goal(), power_display_level(), power_asleep(),
            shell_timeout(), shell_muted(), shell_volume(), *fake_phone_last() ? fake_phone_last() : "-", fake_phone_shots(),

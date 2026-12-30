@@ -15,13 +15,14 @@ text() { # name size family weight [triangles]
   conv --size $2 --font $F/$3-latin-$4.woff -r $LATIN --font $F/$3-cyrillic-$4.woff -r $CYR --font $FA -r $ICONS "${extra[@]}" \
        --lv-font-name $1 -o ui/fonts/$1.c
 }
-caps() { conv --size $2 --font $F/$3-latin-$4.woff -r 0x20,0x2D,0x2E,0x41-0x5A --font $F/$3-cyrillic-$4.woff -r 0x401,0x410-0x42F --lv-font-name $1 -o ui/fonts/$1.c; } # the badge name
+# big numbers and short words in capitals: timer, calculator, sliders, "GAME OVER"
+big() { conv --size $2 --font $F/$3-latin-$4.woff -r 0x20-0x21,0x25,0x2B-0x3A,0x3D,0x3F,0x41-0x5A,0xB0,0xD7,0xF7 --lv-font-name $1 -o ui/fonts/$1.c; }
 title() { conv --size $2 --font $F/$3-latin-$4.woff -r 0x20-0x5F,0xAB,0xBB,0x2013,0x2014,0x2026 --font $F/$3-cyrillic-$4.woff -r 0x401,0x410-0x42F --lv-font-name $1 -o ui/fonts/$1.c; } # capitals for big titles
-digits() { conv --size $2 --font $F/$3-latin-$4.woff -r 0x25,0x2E,0x30-0x3A --lv-font-name $1 -o ui/fonts/$1.c; }
+digits() { conv --size $2 --font $F/$3-latin-$4.woff -r 0x25,0x2D,0x2E,0x30-0x3A,0xB0 --lv-font-name $1 -o ui/fonts/$1.c; }
 text font_instr_20 20 jetbrains-mono 400
 text font_instr_28 28 jetbrains-mono 700
 digits font_instr_96 96 jetbrains-mono 700
-caps font_instr_56 56 jetbrains-mono 700
+big font_instr_56 56 jetbrains-mono 700
 title font_instr_40 40 jetbrains-mono 700
 text font_diag_16 16 ibm-plex-mono 500 tri
 text font_diag_16b 16 ibm-plex-mono 600 tri
@@ -29,5 +30,13 @@ text font_diag_20 20 ibm-plex-mono 500 tri
 text font_diag_20b 20 ibm-plex-mono 600 tri
 text font_diag_28 28 ibm-plex-mono 600
 digits font_diag_96 96 ibm-plex-mono 600
-caps font_diag_56 56 ibm-plex-mono 600
+big font_diag_56 56 ibm-plex-mono 600
 title font_diag_40 40 ibm-plex-mono 600
+text font_silence_20 20 martian-mono 400
+text font_silence_28 28 martian-mono 600
+digits font_silence_96 96 martian-mono 600
+big font_silence_56 56 martian-mono 600
+text font_apple_20 20 onest 500
+text font_apple_28 28 onest 700
+digits font_apple_96 96 onest 700
+big font_apple_56 56 onest 700

@@ -5,5 +5,5 @@ PAGE="$PWD/docs/index.html"
 for app in "Google Chrome" "Microsoft Edge" "Chromium" "Brave Browser" "Arc" "Opera"; do
     if open -Ra "$app" 2>/dev/null; then open -a "$app" "$PAGE"; exit 0; fi
 done
-osascript -e 'display alert "Нужен Google Chrome" message "Safari не умеет прошивать брелок. Скачай Chrome (откроется сайт) и запусти этот файл ещё раз."'
+osascript -e 'display alert "You need Google Chrome" message "Safari cannot install the firmware. Download Chrome (its site opens now), then run this file again."'
 open "https://www.google.com/chrome/"

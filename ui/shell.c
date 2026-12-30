@@ -70,10 +70,11 @@ static void icons_build(void) /* the honeycomb's and carousel's sprites: SDF art
     if (!icons_stale) return;
     icons_stale = false;
     int style = th->icons == ICONS_GLASS ? ICON_STYLE_GLASS : th->icons == ICONS_BLOCKS ? ICON_STYLE_BLOCKS : ICON_STYLE_OUTLINE;
-    for (int i = 0; i < app_count; i++) {
+    for (int i = 0; i < app_total; i++) {
+        if (apps[i].group) continue;
         uint32_t disc = style == ICON_STYLE_GLASS ? apps[i].color : th->panel;
         doodle_icon(apps[i].icon, style, disc, th->text, th->faint, (uint32_t *)sh.sprites[apps[i].icon]->data, ICON, ICON);
-        lv_obj_invalidate(sh.icons[i]);
+        if (i < app_count) lv_obj_invalidate(sh.icons[i]);
     }
 }
 lv_draw_buf_t *shell_icon(int icon)
@@ -282,7 +283,7 @@ static void hex_input(lv_event_code_t code, lv_point_t p)
     }
 }
 
-/* ---------- vertical list: a rotary dial (Приборка) or a terminal (Диагностика) ---------- */
+/* ---------- vertical list: a rotary dial (Instrument) or a terminal (Diagnostics) ---------- */
 
 static int list_middle(void) { return (int)fmaxf(0, fminf(sh.n - 1, roundf(sh.pos))); }
 
@@ -376,7 +377,8 @@ static void rows_build(void)
         for (int k = 0; k < ROW_SIZES; k++) { /* area-averaged down to each size */
             if (row_mask[i][k]) lv_draw_buf_destroy(row_mask[i][k]);
             int px = ROW_PX_MIN + k * ROW_STEP;
-            float f = (float)px / big;
+            float f = (float)px / big, fit = (LENS_W - 36.0f) / w * px / ROW_PX_MAX;
+            if (f > fit) f = fmaxf(fit, 0.5f); /* a long name is smaller, so the plate does not cut it */
             int mw = (int)lroundf(w * f), mh = (int)lroundf(h * f);
             mw = mw < 1 ? 1 : mw, mh = mh < 1 ? 1 : mh;
             lv_draw_buf_t *m = row_mask[i][k] = lv_draw_buf_create(mw, mh, LV_COLOR_FORMAT_A8, 0);
@@ -429,8 +431,8 @@ static void list_layout(void)
         lv_obj_align_to(sh.lens_cursor, sh.lens_rows[sh.lo + mid], LV_ALIGN_OUT_RIGHT_MID, 6, 0);
         for (int i = 0; i < sh.n; i++) th_cell_set(sh.scroll, &sh.scroll_cells[i], i == mid ? th->text : th->off);
         char t[48];
-        if (sh.group) lv_snprintf(t, sizeof t, "игры // %02d/%02d", mid + 1, sh.n);
-        else lv_snprintf(t, sizeof t, "заряд %s // %02d/%02d", shell_battery_text(), mid + 1, sh.n);
+        if (sh.group) lv_snprintf(t, sizeof t, "games // %02d/%02d", mid + 1, sh.n);
+        else lv_snprintf(t, sizeof t, "battery %s // %02d/%02d", shell_battery_text(), mid + 1, sh.n);
         const char *u = th_label(t);
         if (strcmp(u, lv_label_get_text(sh.head))) lv_label_set_text(sh.head, u); /* also as the battery changes */
     } else lv_obj_add_flag(sh.lens_cursor, LV_OBJ_FLAG_HIDDEN);
@@ -525,7 +527,7 @@ static void chrome_build(void) /* the terminal's header, hints and scroll cells,
     lv_obj_clean(sh.chrome);
     if (!TH_TERMINAL) return;
     sh.head = th_header(sh.chrome, "", 40);
-    th_footer(sh.chrome, sh.group ? TH_UP " открыть   " TH_DOWN " назад" : TH_UP " открыть   " TH_DOWN " домой", 392);
+    th_footer(sh.chrome, sh.group ? TH_UP " open   " TH_DOWN " back" : TH_UP " open   " TH_DOWN " home", 392);
     int top = SCR / 2 - (sh.n * 11 - 2) / 2;
     for (int i = 0; i < sh.n; i++) sh.scroll_cells[i] = (th_cell_t){405, (int16_t)(top + i * 11), 9, 9, th->off};
     sh.scroll = th_cells(sh.chrome, sh.scroll_cells, sh.n);
@@ -655,8 +657,8 @@ static void open_app(int i)
     apps[i].open(sh.app_scr);
     if (apps[i].group && !strcmp(apps[i].group, "games")) {
         lv_obj_t *x = th_button(sh.app_scr, LV_SYMBOL_CLOSE, false, game_exit_cb);
-        lv_obj_set_size(x, 44, 34);
-        lv_obj_align(x, LV_ALIGN_TOP_MID, 0, 28);
+        lv_obj_set_size(x, 56, 48);
+        lv_obj_align(x, LV_ALIGN_TOP_MID, 0, 4); /* the games keep y < 54 free for it */
         lv_obj_set_style_bg_color(x, lv_color_hex(0x141414), 0);
         lv_obj_set_style_bg_opa(x, LV_OPA_80, 0);
         lv_obj_move_foreground(x);
@@ -667,6 +669,7 @@ static void open_app(int i)
         return;
     }
     if (apps[i].vertical) { lv_screen_load_anim(sh.app_scr, LV_SCREEN_LOAD_ANIM_FADE_IN, 200, 0, old != NULL); return; } /* no pull-down */
+    if (apps[i].group) { lv_screen_load_anim(sh.app_scr, LV_SCREEN_LOAD_ANIM_FADE_IN, 200, 0, old != NULL); return; } /* a button instead */
     lv_obj_t *pill = lv_obj_create(sh.app_scr); /* "pull down to go back" handle */
     lv_obj_remove_style_all(pill);
     lv_obj_set_size(pill, 44, 5);
@@ -716,7 +719,8 @@ void shell_set_theme(int theme)
     lv_obj_t *app = sh.open >= 0 ? sh.app_scr : NULL;
     close_app();
     restyle_menu();
-    if (lv_screen_active() == sh.watch_scr) watch_rebuild();
+    th_screen(sh.watch_scr);
+    watch_rebuild();
     if (app) { /* picked inside the Style app: land in the restyled menu at once, then drop the app's screen.
                   (A fade plus a delayed delete raced: restyling blocks for a moment, both timers came due together and
                   the screen was freed while the fade still used it - LVGL then spun on a dead object.) */
@@ -738,8 +742,8 @@ void shell_updating(void)
     lv_obj_set_size(o, SCR, SCR);
     th_screen(o);
     lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE); /* swallows touches */
-    th_text_at(o, th->title ? th->title : th->body, th->text, th_label("Обновление"), -1, 176);
-    th_text_at(o, th->small, th->accent, th_label("Не отключай кабель"), -1, 252);
+    th_text_at(o, th->title ? th->title : th->body, th->text, th_label("Updating"), -1, 176);
+    th_text_at(o, th->small, th->accent, th_label("Keep the cable in"), -1, 252);
 }
 
 void shell_home(void)

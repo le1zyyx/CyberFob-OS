@@ -1,5 +1,6 @@
 /* The games: ten of their own; the eight ball and noughts and crosses live in apps.c. Each one
-   is a screen with its own state and timer, reset on open and torn down on close. */
+   is a screen with its own state and timer, reset on open and torn down on close.
+   The top 54 px belong to the exit button (shell.c). */
 #include "extra.h"
 #include "lvgl.h"
 #include "shell.h"
@@ -68,14 +69,6 @@ static void cvs_disc(cvs_t *c, int cx, int cy, int r, uint32_t col)
         int span = (int)(sqrtf((float)(r * r - y * y)) + 0.5f);
         cvs_rect(c, cx - span, cy + y, span * 2 + 1, 1, col);
     }
-}
-
-static lv_obj_t *cap(lv_obj_t *scr, const char *text, int y)
-{
-    lv_obj_t *l = th_text(scr, th->small, th->dim, text);
-    lv_obj_align(l, LV_ALIGN_TOP_MID, 0, y);
-    lv_obj_set_style_text_letter_space(l, 4, 0);
-    return l;
 }
 
 static lv_obj_t *pill(lv_obj_t *scr, int y, int w, const char *text, lv_event_cb_t cb)
@@ -250,7 +243,6 @@ static void blk_again_cb(lv_event_t *e)
 
 void g_block_open(lv_obj_t *scr)
 {
-    cap(scr, "БЛОКИ", 30);
     blk.score = th_text(scr, th->body, th->text, "0");
     lv_obj_align(blk.score, LV_ALIGN_TOP_MID, 0, 54);
     for (int i = 0; i < BLK_N * BLK_N; i++) {
@@ -268,9 +260,9 @@ void g_block_open(lv_obj_t *scr)
             lv_obj_add_flag(m, LV_OBJ_FLAG_IGNORE_LAYOUT);
         }
     }
-    blk.over = th_text(scr, th->big ? th->big : th->body, th->accent, "ИГРА ОКОНЧЕНА");
+    blk.over = th_text(scr, th->big ? th->big : th->body, th->accent, "GAME OVER");
     lv_obj_align(blk.over, LV_ALIGN_CENTER, 0, -40);
-    blk.again = pill(scr, 40, 190, "ЗАНОВО", blk_again_cb);
+    blk.again = pill(scr, 40, 200, "Play again", blk_again_cb);
     blk_new();
 }
 
@@ -280,7 +272,7 @@ void g_block_close(void) { blk.score = NULL, blk.over = NULL, blk.done = true; }
 #define SN_N 20
 #define SN_CELL 15
 #define SN_X ((SCR - SN_N * SN_CELL) / 2)
-#define SN_Y 80
+#define SN_Y 88
 
 static struct {
     cvs_t c;
@@ -291,7 +283,7 @@ static struct {
     lv_timer_t *tm;
 } sn;
 
-static const char *const sn_modes[4] = {"КЛАССИКА", "СТЕНЫ", "ЛАБИРИНТ", "ТУРБО"};
+static const char *const sn_modes[4] = {"Classic", "Walls", "Maze", "Fast"};
 
 static bool sn_wall(int x, int y)
 {
@@ -339,7 +331,7 @@ static void sn_draw(void)
 static void sn_over(void)
 {
     sn.alive = false;
-    lv_label_set_text(sn.over, "КОНЕЦ");
+    lv_label_set_text(sn.over, "GAME OVER");
     lv_obj_remove_flag(sn.over, LV_OBJ_FLAG_HIDDEN);
     sound_play(SFX_LOSE);
 }
@@ -409,7 +401,7 @@ static void sn_mode_cb(lv_event_t *e)
 {
     (void)e;
     sn.mode = (sn.mode + 1) % 4;
-    lv_label_set_text(sn.mode_l, sn_modes[sn.mode]);
+    lv_label_set_text(sn.mode_l, th_label(sn_modes[sn.mode]));
     lv_timer_set_period(sn.tm, sn.mode == 3 ? 110 : 190);
     sn_new();
     sound_play(SFX_TAP);
@@ -417,16 +409,15 @@ static void sn_mode_cb(lv_event_t *e)
 
 void g_snake_open(lv_obj_t *scr)
 {
-    cap(scr, "ЗМЕЙКА", 22);
     sn.score = th_text(scr, th->body, th->text, "0");
-    lv_obj_align(sn.score, LV_ALIGN_TOP_MID, 0, 50);
+    lv_obj_align(sn.score, LV_ALIGN_TOP_MID, 0, 54);
     cvs_make(&sn.c, scr, SN_X, SN_Y, SN_N * SN_CELL, SN_N * SN_CELL);
     lv_obj_add_flag(sn.c.obj, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(sn.c.obj, sn_input, LV_EVENT_CLICKED, NULL);
-    sn.over = th_text(scr, th->big ? th->big : th->body, th->accent, "КОНЕЦ");
+    sn.over = th_text(scr, th->big ? th->big : th->body, th->accent, "GAME OVER");
     lv_obj_align(sn.over, LV_ALIGN_CENTER, 0, 0);
     lv_obj_add_flag(sn.over, LV_OBJ_FLAG_HIDDEN);
-    lv_obj_t *b = pill(scr, 184, 190, "КЛАССИКА", sn_mode_cb);
+    lv_obj_t *b = pill(scr, 184, 190, "Classic", sn_mode_cb);
     sn.mode_l = lv_obj_get_child(b, 0);
     sn.mode = 0;
     sn.tm = lv_timer_create(sn_tick, 190, NULL);
@@ -444,7 +435,7 @@ void g_snake_close(void)
 #define MN_N 6
 #define MN_CELL 50
 #define MN_X ((SCR - MN_N * MN_CELL) / 2)
-#define MN_Y 92
+#define MN_Y 96
 
 static struct {
     lv_obj_t *cell[MN_N * MN_N], *num[MN_N * MN_N], *status, *mode_b;
@@ -494,26 +485,24 @@ static void mn_paint(void)
         uint32_t ink = mn.over && mn.mine[i] ? 0xFF453A : mn.flag[i] ? th->bg : inks[mn.open[i] ? mn_around(i) : 0];
         lv_obj_set_style_text_color(mn.num[i], lv_color_hex(ink), 0);
     }
-    if (mn.over == 1) lv_label_set_text(mn.status, "ПОБЕДА");
-    else if (mn.over == 2) lv_label_set_text(mn.status, "ВЗРЫВ");
-    else lv_label_set_text_fmt(mn.status, "%d МИН", mn.left);
+    if (mn.over == 1) lv_label_set_text(mn.status, th_label("You win"));
+    else if (mn.over == 2) lv_label_set_text(mn.status, th_label("Boom"));
+    else lv_label_set_text_fmt(mn.status, th_label("%d left"), mn.left);
     shell_state("mines left=%d flags=%d over=%d", mn.left, mn.flags, mn.over);
 }
 
 static void mn_reveal(int i)
 {
     if (i < 0 || i >= MN_N * MN_N || mn.open[i] || mn.flag[i]) return;
-    int stack[MN_N * MN_N], sp = 0;
+    int stack[MN_N * MN_N], sp = 0; /* a cell opens as it goes in, so it goes in once and the stack cannot overflow */
+    mn.open[i] = 1;
     stack[sp++] = i;
     while (sp) {
         int k = stack[--sp];
-        if (mn.open[k] || mn.flag[k]) continue;
-        mn.open[k] = 1;
-        if (mn.mine[k]) continue;
-        if (mn_around(k)) continue;
+        if (mn.mine[k] || mn_around(k)) continue;
         int nb[8], n = mn_neighbors(k, nb);
         for (int j = 0; j < n; j++)
-            if (!mn.open[nb[j]] && !mn.flag[nb[j]]) stack[sp++] = nb[j];
+            if (!mn.open[nb[j]] && !mn.flag[nb[j]]) mn.open[nb[j]] = 1, stack[sp++] = nb[j];
     }
 }
 
@@ -530,7 +519,7 @@ static void mn_new(void)
     memset(mn.open, 0, sizeof mn.open);
     memset(mn.flag, 0, sizeof mn.flag);
     mn.flags = 0, mn.left = 6, mn.over = 0, mn.flagging = false;
-    lv_label_set_text(mn.mode_b, "ФЛАГ");
+    lv_label_set_text(mn.mode_b, th_label("Flag"));
     mn_paint();
 }
 
@@ -581,15 +570,14 @@ static void mn_mode_cb(lv_event_t *e)
 {
     (void)e;
     mn.flagging = !mn.flagging;
-    lv_label_set_text(mn.mode_b, mn.flagging ? "ОТКРЫТЬ" : "ФЛАГ");
+    lv_label_set_text(mn.mode_b, th_label(mn.flagging ? "Open" : "Flag"));
     sound_play(SFX_TAP);
 }
 
 void g_mines_open(lv_obj_t *scr)
 {
-    cap(scr, "САПЁР", 30);
     mn.status = th_text(scr, th->body, th->text, "");
-    lv_obj_align(mn.status, LV_ALIGN_TOP_MID, 0, 60);
+    lv_obj_align(mn.status, LV_ALIGN_TOP_MID, 0, 54);
     for (int i = 0; i < MN_N * MN_N; i++) {
         lv_obj_t *c = mn.cell[i] = th_box(scr, MN_X + (i % MN_N) * MN_CELL + 2, MN_Y + (i / MN_N) * MN_CELL + 2,
                                          MN_CELL - 4, MN_CELL - 4, 6, th->panel);
@@ -598,7 +586,7 @@ void g_mines_open(lv_obj_t *scr)
         mn.num[i] = th_text(c, th->body, th->text, "");
         lv_obj_center(mn.num[i]);
     }
-    lv_obj_t *b = pill(scr, 184, 150, "ФЛАГ", mn_mode_cb);
+    lv_obj_t *b = pill(scr, 184, 150, "Flag", mn_mode_cb);
     mn.mode_b = lv_obj_get_child(b, 0);
     mn_new();
 }
@@ -734,16 +722,15 @@ static void g48_touch(lv_event_t *e)
 
 void g_2048_open(lv_obj_t *scr)
 {
-    cap(scr, "2048", 30);
     g48.score = th_text(scr, th->body, th->text, "0");
-    lv_obj_align(g48.score, LV_ALIGN_TOP_MID, 0, 58);
+    lv_obj_align(g48.score, LV_ALIGN_TOP_MID, 0, 54);
     for (int i = 0; i < 16; i++) {
         int x = G48_X + (i % 4) * (G48_CELL + 8), y = G48_Y + (i / 4) * (G48_CELL + 8);
         lv_obj_t *t = g48.tile[i] = th_box(scr, x, y, G48_CELL, G48_CELL, 10, th->panel);
         g48.lab[i] = th_text(t, th->body, th->text, "");
         lv_obj_center(g48.lab[i]);
     }
-    g48.over = th_text(scr, th->big ? th->big : th->body, th->accent, "КОНЕЦ");
+    g48.over = th_text(scr, th->big ? th->big : th->body, th->accent, "GAME OVER");
     lv_obj_align(g48.over, LV_ALIGN_CENTER, 0, -60);
     lv_obj_add_flag(g48.over, LV_OBJ_FLAG_HIDDEN);
     lv_obj_add_flag(scr, LV_OBJ_FLAG_CLICKABLE);
@@ -786,7 +773,7 @@ static void sm_light(int i, bool on)
 static void sm_play(void)
 {
     sm.playing = true, sm.pos = -1, sm.lit = -1, sm.input = 0;
-    lv_label_set_text(sm.status, "СМОТРИ");
+    lv_label_set_text(sm.status, th_label("Watch"));
 }
 
 static void sm_new(void)
@@ -814,7 +801,7 @@ static void sm_tick(lv_timer_t *t)
     }
     if (++sm.pos >= sm.len) {
         sm.playing = false;
-        lv_label_set_text(sm.status, "ПОВТОРИ");
+        lv_label_set_text(sm.status, th_label("Repeat"));
         sm_state();
         return;
     }
@@ -830,7 +817,7 @@ static void sm_pad_cb(lv_event_t *e)
     sm.flash = i, sm.flash_at = lv_tick_get();
     if (sm.seq[sm.input] != i) {
         sm.over = true;
-        lv_label_set_text_fmt(sm.status, "ОШИБКА %d", sm.sc);
+        lv_label_set_text_fmt(sm.status, th_label("Wrong. Score %d"), sm.sc);
         shell_state("simon score=%d len=%d playing=%d over=%d", sm.sc, sm.len, sm.playing, sm.over);
         sound_play(SFX_LOSE);
         return;
@@ -840,7 +827,7 @@ static void sm_pad_cb(lv_event_t *e)
         lv_label_set_text_fmt(sm.center, "%d", sm.sc);
         if (sm.len < 64) sm.seq[sm.len++] = (uint8_t)lv_rand(0, 3);
         sm.playing = true, sm.pos = -1, sm.lit = -1, sm.input = 0;
-        lv_label_set_text(sm.status, "СМОТРИ");
+        lv_label_set_text(sm.status, th_label("Watch"));
         sm_state();
     }
 }
@@ -854,8 +841,7 @@ static void sm_restart(lv_event_t *e)
 
 void g_simon_open(lv_obj_t *scr)
 {
-    cap(scr, "САЙМОН", 30);
-    sm.status = th_text(scr, th->small, th->dim, "СМОТРИ");
+    sm.status = th_text(scr, th->small, th->dim, "Watch");
     lv_obj_align(sm.status, LV_ALIGN_TOP_MID, 0, 62);
     for (int i = 0; i < 4; i++) {
         int x = i % 2 ? 238 : 88, y = i / 2 ? 248 : 104;
@@ -866,7 +852,7 @@ void g_simon_open(lv_obj_t *scr)
     th_box(scr, 183, 194, 100, 100, LV_RADIUS_CIRCLE, th->bg);
     sm.center = th_text(scr, th->body, th->text, "0");
     lv_obj_align(sm.center, LV_ALIGN_CENTER, 0, 11);
-    pill(scr, 190, 150, "ЗАНОВО", sm_restart);
+    pill(scr, 190, 200, "Play again", sm_restart);
     sm.flash = -1, sm.lit = -1;
     sm.tm = lv_timer_create(sm_tick, 240, NULL);
     sm_new();
@@ -893,7 +879,7 @@ static void fl_reset(void)
     fl.y = 160, fl.vy = 0, fl.px = fl.c.w, fl.gap = 70 + (int)lv_rand(0, 90);
     fl.sc = 0, fl.over = false, fl.started = false;
     lv_label_set_text(fl.score, "0");
-    lv_label_set_text(fl.hint, "ТАП: ПРЫЖОК");
+    lv_label_set_text(fl.hint, th_label("Tap to jump"));
 }
 
 static void fl_draw(void)
@@ -927,7 +913,7 @@ static void fl_tick(lv_timer_t *t)
     if (fl.px < 72 && fl.px + 46 > 48 && (fl.y - 10 < fl.gap || fl.y + 10 > fl.gap + 118)) hit = true;
     if (hit) {
         fl.over = true;
-        lv_label_set_text(fl.hint, "ТАП: ЗАНОВО");
+        lv_label_set_text(fl.hint, th_label("Tap to play again"));
         sound_play(SFX_LOSE);
     }
     fl_draw();
@@ -941,20 +927,19 @@ static void fl_tap(lv_event_t *e)
         sound_play(SFX_TAP);
         return;
     }
-    if (!fl.started) fl.started = true, lv_label_set_text(fl.hint, "ДЕРЖИСЬ");
+    if (!fl.started) fl.started = true, lv_label_set_text(fl.hint, th_label("Keep going"));
     fl.vy = -250;
     sound_play(SFX_TICK);
 }
 
 void g_flappy_open(lv_obj_t *scr)
 {
-    cap(scr, "ОРБИТА", 30);
     fl.score = th_text(scr, th->body, th->text, "0");
-    lv_obj_align(fl.score, LV_ALIGN_TOP_MID, 0, 58);
+    lv_obj_align(fl.score, LV_ALIGN_TOP_MID, 0, 54);
     cvs_make(&fl.c, scr, 103, 92, 260, 320);
     lv_obj_add_flag(fl.c.obj, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(fl.c.obj, fl_tap, LV_EVENT_CLICKED, NULL);
-    fl.hint = th_text(scr, th->tiny ? th->tiny : th->small, th->dim, "ТАП: ПРЫЖОК");
+    fl.hint = th_text(scr, th->tiny ? th->tiny : th->small, th->dim, "Tap to jump");
     lv_obj_align(fl.hint, LV_ALIGN_TOP_MID, 0, 416);
     fl_reset();
     fl_draw();
@@ -1005,7 +990,7 @@ static void pg_point(bool player)
     sound_play(player ? SFX_POP : SFX_ERR);
     if (pg.ps >= 7 || pg.as >= 7) {
         pg.over = true;
-        lv_label_set_text(pg.hint, pg.ps >= 7 ? "ТЫ ВЫИГРАЛ" : "ПРОИГРАЛ");
+        lv_label_set_text(pg.hint, th_label(pg.ps >= 7 ? "You win" : "You lose"));
         sound_play(pg.ps >= 7 ? SFX_WIN : SFX_LOSE);
         return;
     }
@@ -1055,7 +1040,7 @@ static void pg_touch(lv_event_t *e)
         if (pg.over) {
             pg.ps = pg.as = 0, pg.over = false;
             lv_label_set_text(pg.score, "0 : 0");
-            lv_label_set_text(pg.hint, "ВЕДИ ПАЛЬЦЕМ");
+            lv_label_set_text(pg.hint, th_label("Move your finger"));
             pg_reset_ball(0);
             pg_draw();
         }
@@ -1066,15 +1051,14 @@ static void pg_touch(lv_event_t *e)
 
 void g_pong_open(lv_obj_t *scr)
 {
-    cap(scr, "ПИНГ-ПОНГ", 30);
     pg.score = th_text(scr, th->body, th->text, "0 : 0");
-    lv_obj_align(pg.score, LV_ALIGN_TOP_MID, 0, 58);
+    lv_obj_align(pg.score, LV_ALIGN_TOP_MID, 0, 54);
     cvs_make(&pg.c, scr, 93, 92, 280, 310);
     lv_obj_add_flag(pg.c.obj, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(pg.c.obj, pg_touch, LV_EVENT_PRESSED, NULL);
     lv_obj_add_event_cb(pg.c.obj, pg_touch, LV_EVENT_PRESSING, NULL);
     lv_obj_add_event_cb(pg.c.obj, pg_touch, LV_EVENT_RELEASED, NULL);
-    pg.hint = th_text(scr, th->tiny ? th->tiny : th->small, th->dim, "ВЕДИ ПАЛЬЦЕМ");
+    pg.hint = th_text(scr, th->tiny ? th->tiny : th->small, th->dim, "Move your finger");
     lv_obj_align(pg.hint, LV_ALIGN_TOP_MID, 0, 408);
     pg.ps = pg.as = 0, pg.over = false, pg.pressed = false, pg.serve = 0;
     pg.py = pg.ai = 155, pg.target = 155;
@@ -1091,6 +1075,7 @@ void g_pong_close(void)
 }
 
 /* ================= yes / no wheel ================= */
+#define DW_CY (CX + 20) /* a little low: the exit button is above */
 static struct {
     lv_obj_t *needle, *result, *hint, *go;
     lv_point_precise_t pts[2];
@@ -1102,8 +1087,8 @@ static struct {
 static void dw_needle(void)
 {
     float a = dw.angle * 3.14159265f / 180.0f;
-    dw.pts[0] = (lv_point_precise_t){CX - sinf(a) * 26, CX + cosf(a) * 26};
-    dw.pts[1] = (lv_point_precise_t){CX + sinf(a) * 130, CX - cosf(a) * 130};
+    dw.pts[0] = (lv_point_precise_t){CX - sinf(a) * 26, DW_CY + cosf(a) * 26};
+    dw.pts[1] = (lv_point_precise_t){CX + sinf(a) * 130, DW_CY - cosf(a) * 130};
     if (dw.needle) lv_line_set_points(dw.needle, dw.pts, 2);
 }
 
@@ -1120,9 +1105,9 @@ static void dw_done(lv_anim_t *a)
     dw.spinning = false;
     float a2 = dw.angle * 3.14159265f / 180.0f;
     bool yes = cosf(a2) > 0;
-    lv_label_set_text(dw.result, yes ? "ДА" : "НЕТ");
+    lv_label_set_text(dw.result, th_label(yes ? "Yes" : "No"));
     lv_obj_set_style_text_color(dw.result, lv_color_hex(yes ? th->good : th->accent), 0);
-    lv_label_set_text(dw.hint, "ЕЩЁ РАЗ?");
+    lv_label_set_text(dw.hint, th_label("Tap to spin again"));
     shell_state("decide result=%s angle=%d", yes ? "yes" : "no", (int)dw.angle % 360);
     sound_play(yes ? SFX_WIN : SFX_LOSE);
 }
@@ -1133,7 +1118,7 @@ static void dw_spin(lv_event_t *e)
     if (dw.spinning) return;
     dw.spinning = true;
     lv_label_set_text(dw.result, "");
-    lv_label_set_text(dw.hint, "КРУТИМ");
+    lv_label_set_text(dw.hint, th_label("Spinning"));
     float from = dw.angle;
     float to = from + 1080.0f + (float)lv_rand(0, 720);
     lv_anim_init(&dw.anim);
@@ -1149,28 +1134,27 @@ static void dw_spin(lv_event_t *e)
 
 void g_decide_open(lv_obj_t *scr)
 {
-    cap(scr, "ВЫБОР", 30);
     lv_anim_delete(&dw, dw_exec);
     for (int i = 0; i < 40; i++) {
         float a = i * 9.0f * 3.14159265f / 180.0f;
         bool top = cosf(a) > 0;
-        lv_obj_t *t = th_box(scr, CX + (int)(sinf(a) * 190) - 2, CX + 20 - (int)(cosf(a) * 190) - 9, 4, 18, 2,
+        lv_obj_t *t = th_box(scr, CX + (int)(sinf(a) * 190) - 2, DW_CY - (int)(cosf(a) * 190) - 9, 4, 18, 2,
                              top ? th->accent : th->faint);
         lv_obj_remove_flag(t, LV_OBJ_FLAG_CLICKABLE);
     }
-    lv_obj_t *y = th_text(scr, th->body, th->accent, "ДА");
+    lv_obj_t *y = th_text(scr, th->body, th->accent, "Yes");
     lv_obj_align(y, LV_ALIGN_TOP_MID, 0, 80);
-    lv_obj_t *n = th_text(scr, th->body, th->dim, "НЕТ");
+    lv_obj_t *n = th_text(scr, th->body, th->dim, "No");
     lv_obj_align(n, LV_ALIGN_BOTTOM_MID, 0, -80);
     dw.needle = lv_line_create(scr);
     lv_line_set_points(dw.needle, dw.pts, 2);
     lv_obj_set_style_line_width(dw.needle, 6, 0);
     lv_obj_set_style_line_rounded(dw.needle, true, 0);
     lv_obj_set_style_line_color(dw.needle, lv_color_hex(th->text), 0);
-    th_box(scr, CX - 9, CX - 9, 18, 18, LV_RADIUS_CIRCLE, th->accent);
+    th_box(scr, CX - 9, DW_CY - 9, 18, 18, LV_RADIUS_CIRCLE, th->accent);
     dw.result = th_text(scr, th->body, th->text, "");
     lv_obj_align(dw.result, LV_ALIGN_CENTER, 0, 44);
-    dw.hint = th_text(scr, th->small, th->dim, "ТАП: КРУТИТЬ");
+    dw.hint = th_text(scr, th->small, th->dim, "Tap to spin");
     lv_obj_align(dw.hint, LV_ALIGN_CENTER, 0, 92);
     lv_obj_add_flag(scr, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(scr, dw_spin, LV_EVENT_CLICKED, NULL);
@@ -1191,7 +1175,7 @@ void g_decide_close(void)
 #define C4_ROWS 6
 #define C4_CELL 42
 #define C4_X ((SCR - C4_COLS * C4_CELL) / 2)
-#define C4_Y 92
+#define C4_Y 100
 
 static struct {
     lv_obj_t *disc[C4_ROWS * C4_COLS], *status, *again;
@@ -1208,9 +1192,9 @@ static void c4_paint(void)
         lv_obj_set_style_border_width(c4.disc[i], v ? 0 : 2, 0);
         lv_obj_set_style_border_color(c4.disc[i], lv_color_hex(th->faint), 0);
     }
-    if (c4.done) lv_label_set_text_fmt(c4.status, "%d ВЫИГРАЛ", c4.won);
-    else if (c4.moves >= C4_ROWS * C4_COLS) lv_label_set_text(c4.status, "НИЧЬЯ");
-    else lv_label_set_text_fmt(c4.status, "ХОД %d", c4.turn + 1);
+    if (c4.done) lv_label_set_text_fmt(c4.status, th_label("Player %d wins"), c4.won);
+    else if (c4.moves >= C4_ROWS * C4_COLS) lv_label_set_text(c4.status, th_label("Draw"));
+    else lv_label_set_text_fmt(c4.status, th_label("Player %d"), c4.turn + 1);
     shell_state("c4 turn=%d won=%d moves=%d", c4.turn, c4.won, c4.moves);
 }
 
@@ -1276,9 +1260,8 @@ static void c4_tap(lv_event_t *e)
 
 void g_c4_open(lv_obj_t *scr)
 {
-    cap(scr, "ЧЕТЫРЕ В РЯД", 30);
-    c4.status = th_text(scr, th->body, th->text, "ХОД 1");
-    lv_obj_align(c4.status, LV_ALIGN_TOP_MID, 0, 60);
+    c4.status = th_text(scr, th->body, th->text, "Player 1");
+    lv_obj_align(c4.status, LV_ALIGN_TOP_MID, 0, 54);
     th_box(scr, C4_X - 6, C4_Y - 6, C4_COLS * C4_CELL + 12, C4_ROWS * C4_CELL + 12, 14, th->panel);
     for (int i = 0; i < C4_ROWS * C4_COLS; i++) {
         int x = C4_X + (i % C4_COLS) * C4_CELL + 2, y = C4_Y + (i / C4_COLS) * C4_CELL + 2;
@@ -1305,18 +1288,19 @@ static void du_paint(void)
 {
     lv_label_set_text_fmt(du.score, "%d : %d", du.sa, du.sb);
     if (du.done) {
-        lv_label_set_text(du.msg, du.sa >= du.need ? "ВЕРХ ВЫИГРАЛ" : "НИЗ ВЫИГРАЛ");
+        lv_label_set_text(du.msg, du.sa >= du.need ? "TOP WINS" : "BOTTOM WINS");
         lv_obj_set_style_bg_opa(du.top, LV_OPA_20, 0);
         lv_obj_set_style_bg_opa(du.bot, LV_OPA_20, 0);
     } else if (du.armed) {
-        lv_label_set_text(du.msg, "ЖМИ");
+        lv_label_set_text(du.msg, "TAP");
         lv_obj_set_style_bg_opa(du.top, LV_OPA_70, 0);
         lv_obj_set_style_bg_opa(du.bot, LV_OPA_70, 0);
     } else {
-        lv_label_set_text(du.msg, "ЖДИ");
+        lv_label_set_text(du.msg, "WAIT");
         lv_obj_set_style_bg_opa(du.top, LV_OPA_20, 0);
         lv_obj_set_style_bg_opa(du.bot, LV_OPA_20, 0);
     }
+    th_fit(du.msg, 410);
     shell_state("duel %d:%d armed=%d done=%d", du.sa, du.sb, du.armed, du.done);
 }
 
@@ -1378,18 +1362,17 @@ static void du_bot_cb(lv_event_t *e)
 
 void g_duel_open(lv_obj_t *scr)
 {
-    cap(scr, "ДУЭЛЬ", 30);
     du.score = th_text(scr, th->body, th->text, "0 : 0");
-    lv_obj_align(du.score, LV_ALIGN_TOP_MID, 0, 58);
+    lv_obj_align(du.score, LV_ALIGN_TOP_MID, 0, 54);
     du.top = th_box(scr, 108, 96, 250, 112, 24, th->accent);
     du.bot = th_box(scr, 108, 300, 250, 112, 24, th->good);
     lv_obj_add_flag(du.top, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_flag(du.bot, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(du.top, du_top_cb, LV_EVENT_CLICKED, NULL);
     lv_obj_add_event_cb(du.bot, du_bot_cb, LV_EVENT_CLICKED, NULL);
-    du.msg = th_text(scr, th->big ? th->big : th->body, th->text, "ЖДИ");
+    du.msg = th_text(scr, th->big ? th->big : th->body, th->text, "WAIT");
     lv_obj_align(du.msg, LV_ALIGN_CENTER, 0, 0);
-    du.hint = th_text(scr, th->tiny ? th->tiny : th->small, th->dim, "ПЕРВЫЙ ДО 5");
+    du.hint = th_text(scr, th->tiny ? th->tiny : th->small, th->dim, "First to 5");
     lv_obj_align(du.hint, LV_ALIGN_CENTER, 0, 46);
     du.sa = du.sb = 0, du.done = false, du.need = 5;
     du.tm = lv_timer_create(du_tick, 40, NULL);

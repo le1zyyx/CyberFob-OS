@@ -47,7 +47,7 @@ static void pw_gen(void)
     }
     if (pw.out) lv_label_set_text(pw.out, pw.pw);
     if (pw.lenlab) lv_label_set_text_fmt(pw.lenlab, "%d", pw.len);
-    if (pw.modelab) lv_label_set_text(pw.modelab, th_label(pw.pin ? "ЦИФРЫ" : "ЦИФРЫ + БУКВЫ"));
+    if (pw.modelab) lv_label_set_text(pw.modelab, th_label(pw.pin ? "Digits" : "Letters and digits"));
     if (pw.m1) lv_obj_set_style_border_color(pw.m1, lv_color_hex(pw.pin ? th->accent : 0x2A2A2A), 0);
     if (pw.m2) lv_obj_set_style_border_color(pw.m2, lv_color_hex(!pw.pin ? th->accent : 0x2A2A2A), 0);
     sound_play(SFX_OK);
@@ -74,8 +74,8 @@ static void pw_make(lv_event_t *e) { (void)e; pw_gen(); }
 
 void tool_pass_open(lv_obj_t *scr)
 {
-    title(scr, "ПАРОЛИ");
-    pw.modelab = th_text(scr, th->small, th->accent, "ЦИФРЫ + БУКВЫ");
+    title(scr, "Passwords");
+    pw.modelab = th_text(scr, th->small, th->accent, "Letters and digits");
     lv_obj_align(pw.modelab, LV_ALIGN_CENTER, 0, -142);
 
     pw.out = th_text(scr, th->body, th->text, "");
@@ -104,7 +104,7 @@ void tool_pass_open(lv_obj_t *scr)
     lv_obj_set_style_border_width(pw.m1, 1, 0);
     lv_obj_set_style_border_color(pw.m1, lv_color_hex(0x2A2A2A), 0);
     lv_obj_add_event_cb(pw.m1, pw_toggle, LV_EVENT_CLICKED, (void *)(intptr_t)1);
-    { lv_obj_t *l = th_text(pw.m1, th->small, th->text, "ЦИФРЫ"); lv_obj_center(l); }
+    { lv_obj_t *l = th_text(pw.m1, th->small, th->text, "Digits"); lv_obj_center(l); }
 
     pw.m2 = lv_button_create(scr);
     lv_obj_set_size(pw.m2, 170, 42);
@@ -115,9 +115,9 @@ void tool_pass_open(lv_obj_t *scr)
     lv_obj_set_style_border_width(pw.m2, 1, 0);
     lv_obj_set_style_border_color(pw.m2, lv_color_hex(th->accent), 0);
     lv_obj_add_event_cb(pw.m2, pw_toggle, LV_EVENT_CLICKED, (void *)(intptr_t)0);
-    { lv_obj_t *l = th_text(pw.m2, th->small, th->text, "ЦИФРЫ+БУКВЫ"); lv_obj_center(l); }
+    { lv_obj_t *l = th_text(pw.m2, th->small, th->text, "Letters"); lv_obj_center(l); }
 
-    lv_obj_t *gen = th_button(scr, "СОЗДАТЬ", true, pw_make);
+    lv_obj_t *gen = th_button(scr, "New password", true, pw_make);
     lv_obj_set_size(gen, 220, 54);
     lv_obj_align(gen, LV_ALIGN_CENTER, 0, 140);
 
@@ -137,21 +137,18 @@ static struct {
     lv_obj_t *time, *status, *enable;
     lv_timer_t *check, *repeat;
     lv_obj_t *overlay;
-    int last_day;
-} al = {.h = 7, .m = 30, .last_day = -1};
+    int64_t last; /* the minute it last rang in, or was set in: that minute does not ring (again) */
+} al = {.h = 7, .m = 30, .last = -1};
 
 static void alarm_save(void);
 static void alarm_overlay(void);
 
+static int64_t alarm_now(void) { return shell_local_time() / 60; } /* minutes, local */
+
 static int alarm_minutes(void)
 {
-    time_t now = (time_t)shell_local_time();
-    struct tm tm;
-    gmtime_r(&now, &tm);
-    int nowm = tm.tm_hour * 60 + tm.tm_min, want = al.h * 60 + al.m;
-    int d = want - nowm;
-    if (d <= 0) d += 24 * 60;
-    return d;
+    int d = al.h * 60 + al.m - (int)(alarm_now() % (24 * 60));
+    return d <= 0 ? d + 24 * 60 : d;
 }
 
 static void al_paint(void)
@@ -159,9 +156,9 @@ static void al_paint(void)
     if (!al.time) return;
     lv_label_set_text_fmt(al.time, "%02d:%02d", al.h, al.m);
     int d = alarm_minutes();
-    lv_label_set_text_fmt(al.status, th_label(al.on ? "ЧЕРЕЗ %d Ч %02d М" : "НЕ ВКЛЮЧЁН"), d / 60, d % 60);
+    lv_label_set_text_fmt(al.status, th_label(al.on ? "In %d h %02d min" : "Alarm is off"), d / 60, d % 60);
     lv_obj_t *l = lv_obj_get_child(al.enable, 0);
-    lv_label_set_text(l, th_label(al.on ? "ВЫКЛЮЧИТЬ" : "ВКЛЮЧИТЬ"));
+    lv_label_set_text(l, th_label(al.on ? "Turn off" : "Turn on"));
     lv_obj_set_style_bg_color(al.enable, lv_color_hex(al.on ? th->good : th->panel), 0);
     lv_obj_set_style_text_color(l, lv_color_hex(al.on ? th->bg : th->text), 0);
 }
@@ -173,7 +170,6 @@ static void alarm_save(void)
 {
     if (alarm_cb) alarm_cb();
 }
-void tool_alarm_save(void) { alarm_save(); }
 
 static void al_step(lv_event_t *e)
 {
@@ -181,19 +177,22 @@ static void al_step(lv_event_t *e)
     int d = k & 1 ? 1 : -1;
     if (k < 2) al.h = (al.h + d + 24) % 24;
     else al.m = (al.m + d + 60) % 60;
+    al.last = alarm_now();
     al_paint();
     sound_play(SFX_TICK);
     alarm_save();
 }
 
-static void al_toggle(lv_event_t *e)
+void tool_alarm_toggle(void)
 {
-    (void)e;
     al.on = !al.on;
+    al.last = alarm_now();
     al_paint();
     sound_play(al.on ? SFX_OK : SFX_TAP);
     alarm_save();
 }
+
+static void al_toggle(lv_event_t *e) { (void)e; tool_alarm_toggle(); }
 
 static void al_stop(lv_event_t *e)
 {
@@ -201,6 +200,7 @@ static void al_stop(lv_event_t *e)
     al.ringing = false;
     power_keep(PWR_ALARM, false);
     sound_stop();
+    sound_force(false);
     if (al.overlay) lv_obj_delete(al.overlay), al.overlay = NULL;
     if (al.repeat) lv_timer_delete(al.repeat), al.repeat = NULL;
     al_paint();
@@ -209,11 +209,7 @@ static void al_stop(lv_event_t *e)
 static void al_repeat(lv_timer_t *t)
 {
     (void)t;
-    if (al.ringing) {
-        if (sound_muted()) sound_mute(false);
-        if (sound_level() < 0.8f) sound_set_volume(1.0f);
-        sound_play(SFX_ALARM);
-    }
+    if (al.ringing) sound_play(SFX_ALARM);
 }
 
 static void alarm_overlay(void)
@@ -223,12 +219,12 @@ static void alarm_overlay(void)
     lv_obj_set_size(al.overlay, SCR, SCR);
     th_screen(al.overlay);
     lv_obj_add_flag(al.overlay, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_t *l = th_text(al.overlay, th->big ? th->big : th->body, th->accent, "БУДИЛЬНИК");
+    lv_obj_t *l = th_text(al.overlay, th->big ? th->big : th->body, th->accent, "ALARM");
     lv_obj_align(l, LV_ALIGN_CENTER, 0, -110);
     lv_obj_t *t = th_text(al.overlay, th->digits, th->text, "");
     lv_label_set_text_fmt(t, "%02d:%02d", al.h, al.m);
     lv_obj_align(t, LV_ALIGN_CENTER, 0, -10);
-    lv_obj_t *b = th_button(al.overlay, "СТОП", true, al_stop);
+    lv_obj_t *b = th_button(al.overlay, "Stop", true, al_stop);
     lv_obj_set_size(b, 200, 64);
     lv_obj_align(b, LV_ALIGN_CENTER, 0, 150);
 }
@@ -237,17 +233,13 @@ static void alarm_check(lv_timer_t *t)
 {
     (void)t;
     if (!al.on || al.ringing) return;
-    time_t now = (time_t)shell_local_time();
-    struct tm tm;
-    gmtime_r(&now, &tm);
-    int day = tm.tm_yday;
-    if (tm.tm_hour != al.h || tm.tm_min != al.m || al.last_day == day) return;
-    al.last_day = day;
+    int64_t now = alarm_now();
+    if (now % (24 * 60) != al.h * 60 + al.m || now == al.last) return;
+    al.last = now;
     al.ringing = true;
     power_wake();
     power_keep(PWR_ALARM, true);
-    if (sound_muted()) sound_mute(false);
-    if (sound_level() < 0.8f) sound_set_volume(1.0f);
+    sound_force(true);
     sound_play(SFX_ALARM);
     alarm_overlay();
     al.repeat = lv_timer_create(al_repeat, 3200, NULL);
@@ -259,19 +251,19 @@ void tool_alarm_open(lv_obj_t *scr)
 {
     al.time = th_text(scr, th->digits, th->text, "");
     lv_obj_align(al.time, LV_ALIGN_CENTER, 0, -20);
-    static const int bx[4] = {-110, 110, -110, 110}, by[4] = {-56, -56, 26, 26};
+    static const int bx[4] = {-86, -86, 86, 86}, by[4] = {58, -98, 58, -98}; /* hours, minutes: - below, + above */
     static const char *sym[] = {"-", "+", "-", "+"};
     for (int i = 0; i < 4; i++) {
         lv_obj_t *b = th_button(scr, sym[i], false, NULL);
-        lv_obj_set_size(b, 52, 40);
+        lv_obj_set_size(b, 96, 48), lv_obj_set_style_min_height(b, 0, 0);
         lv_obj_align(b, LV_ALIGN_CENTER, bx[i], by[i]);
         lv_obj_add_event_cb(b, al_plus, LV_EVENT_CLICKED, (void *)(intptr_t)i);
     }
     al.status = th_text(scr, th->small, th->dim, "");
-    lv_obj_align(al.status, LV_ALIGN_CENTER, 0, 96);
-    al.enable = th_button(scr, "ВКЛ", true, al_toggle);
-    lv_obj_set_size(al.enable, 180, 48);
-    lv_obj_align(al.enable, LV_ALIGN_CENTER, 0, 146);
+    lv_obj_align(al.status, LV_ALIGN_CENTER, 0, 104);
+    al.enable = th_button(scr, "Turn on", true, al_toggle);
+    lv_obj_set_size(al.enable, 190, 52);
+    lv_obj_align(al.enable, LV_ALIGN_CENTER, 0, 154);
     al_paint();
 }
 
@@ -301,9 +293,9 @@ static struct {
 static void fp_paint(void)
 {
     if (!fp.status) return;
-    if (fp.left > 0) lv_label_set_text(fp.status, th_label("ПОСЫЛАЮ СИГНАЛ"));
-    else if (!phone_connected() && !phone_host_on()) lv_label_set_text(fp.status, th_label("НЕТ ПОДКЛЮЧЕНИЯ"));
-    else lv_label_set_text(fp.status, th_label("ГОТОВ"));
+    if (fp.left > 0) lv_label_set_text(fp.status, th_label("Sending the signal"));
+    else if (!phone_connected() && !phone_host_on()) lv_label_set_text(fp.status, th_label("Not connected"));
+    else lv_label_set_text(fp.status, th_label("Ready"));
     lv_obj_set_style_bg_opa(fp.pulse, fp.left > 0 ? LV_OPA_40 : LV_OPA_10, 0);
 }
 
@@ -336,7 +328,7 @@ static void fp_go(lv_event_t *e)
     (void)e;
     if (fp.left > 0) return;
     if (!phone_connected() && !phone_host_on()) {
-        if (fp.status) lv_label_set_text(fp.status, th_label("ПОДКЛЮЧИ IPHONE В BLUETOOTH"));
+        if (fp.status) lv_label_set_text(fp.status, th_label("Connect the iPhone first"));
         sound_play(SFX_ERR);
         return;
     }
@@ -351,7 +343,7 @@ static void fp_go(lv_event_t *e)
 
 void tool_find_open(lv_obj_t *scr)
 {
-    title(scr, "НАЙТИ IPHONE");
+    title(scr, "Find iPhone");
     fp.pulse = th_box(scr, CX - 120, CX - 140, 240, 240, LV_RADIUS_CIRCLE, th->accent);
     lv_obj_set_style_bg_opa(fp.pulse, LV_OPA_10, 0);
     lv_obj_t *i = th_text(scr, th->body, th->text, ")))");
@@ -361,10 +353,10 @@ void tool_find_open(lv_obj_t *scr)
     lv_label_set_long_mode(fp.status, LV_LABEL_LONG_WRAP);
     lv_obj_set_style_text_align(fp.status, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_align(fp.status, LV_ALIGN_CENTER, 0, 58);
-    lv_obj_t *b = th_button(scr, "ПОЗВАТЬ", true, fp_go);
+    lv_obj_t *b = th_button(scr, "Start", true, fp_go);
     lv_obj_set_size(b, 200, 56);
     lv_obj_align(b, LV_ALIGN_CENTER, 0, 136);
-    lv_obj_t *h = th_text(scr, th->tiny ? th->tiny : th->small, th->dim, th_label("BLUETOOTH -> ГРОМКОСТЬ/МЕДИА"));
+    lv_obj_t *h = th_text(scr, th->tiny ? th->tiny : th->small, th->dim, th_label("Plays loud music"));
     lv_obj_align(h, LV_ALIGN_CENTER, 0, 182);
     fp.left = 0;
     fp_paint();
@@ -389,12 +381,12 @@ static void stg_save(void) { if (stg.save_cb) stg.save_cb(); }
 static void stg_paint(void)
 {
     if (!stg.val[0]) return;
-    static const char *faces[] = {"Киберпанк", "Матрица", "Аналог", "Минимал", "Спорт"};
+    static const char *faces[] = {"Cyberpunk", "Matrix", "Analog", "Minimal", "Sport"};
     lv_label_set_text(stg.val[0], faces[shell_face() % 5]);
     lv_label_set_text(stg.val[1], th->name);
     char b[32];
     int to = power_timeout();
-    if (to <= 0) snprintf(b, sizeof b, "Никогда"); else snprintf(b, sizeof b, "%d с", to);
+    if (to <= 0) snprintf(b, sizeof b, "Never"); else snprintf(b, sizeof b, "%d s", to);
     lv_label_set_text(stg.val[2], b);
 }
 
@@ -425,11 +417,11 @@ static void stg_tap(lv_event_t *e)
 
 void tool_settings_open(lv_obj_t *scr)
 {
-    title(scr, "СИСТЕМА");
-    static const char *names[] = {"Циферблат", "Тема", "Автосон"};
+    title(scr, "Settings");
+    static const char *names[] = {"Face", "Theme", "Sleep"};
     for (int i = 0; i < 3; i++) {
         int y = 138 + i * 78;
-        lv_obj_t *row = th_box(scr, 83, y, 300, 62, 18, 0x141414);
+        lv_obj_t *row = th_box(scr, 58, y, 350, 62, 18, 0x141414);
         lv_obj_add_flag(row, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_event_cb(row, stg_tap, LV_EVENT_CLICKED, (void *)(intptr_t)i);
         lv_obj_set_style_border_width(row, 1, 0);
@@ -458,13 +450,15 @@ static void ds_paint(void)
     if (b < 10) b = 10;
     if (b > 100) b = 100;
     lv_label_set_text_fmt(ds.bval, "%d%%", b);
+    th_fit(ds.bval, 142);
     lv_bar_set_value(ds.bbar, b, LV_ANIM_ON);
 
     int v = sound_muted() ? 0 : (int)(sound_level() * 100 + 0.5f);
     if (v < 0) v = 0;
     if (v > 100) v = 100;
-    if (sound_muted() || v == 0) lv_label_set_text(ds.vval, "ВЫКЛ");
+    if (sound_muted() || v == 0) lv_label_set_text(ds.vval, "OFF");
     else lv_label_set_text_fmt(ds.vval, "%d%%", v);
+    th_fit(ds.vval, 142);
     lv_bar_set_value(ds.vbar, sound_muted() ? 0 : v, LV_ANIM_ON);
     if (ds.bmute) {
         bool on = sound_muted() || v == 0;
@@ -555,7 +549,7 @@ static void ds_mute(lv_event_t *e)
 static lv_obj_t *ds_col(lv_obj_t *scr, int x, const char *name, lv_obj_t **val, lv_obj_t **bar,
                         lv_event_cb_t drag)
 {
-    lv_obj_t *col = th_box(scr, x, 96, 150, 290, 28, 0x101010);
+    lv_obj_t *col = th_box(scr, x, 92, 150, 304, 28, 0x101010);
     lv_obj_set_style_border_width(col, 0, 0);
     lv_obj_add_flag(col, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(col, drag, LV_EVENT_PRESSED, NULL);
@@ -565,11 +559,11 @@ static lv_obj_t *ds_col(lv_obj_t *scr, int x, const char *name, lv_obj_t **val, 
     lv_obj_align(n, LV_ALIGN_TOP_MID, 0, 10);
 
     *val = th_text(col, th->big ? th->big : th->body, th->text, "");
-    lv_obj_align(*val, LV_ALIGN_TOP_MID, 0, 40);
+    lv_obj_align(*val, LV_ALIGN_CENTER, 0, 65 - 152);
 
     *bar = lv_bar_create(col);
-    lv_obj_set_size(*bar, 72, 170);
-    lv_obj_align(*bar, LV_ALIGN_TOP_MID, 0, 84);
+    lv_obj_set_size(*bar, 72, 140);
+    lv_obj_align(*bar, LV_ALIGN_TOP_MID, 0, 94);
     lv_bar_set_range(*bar, 0, 100);
     lv_bar_set_orientation(*bar, LV_BAR_ORIENTATION_VERTICAL);
     lv_obj_set_style_bg_color(*bar, lv_color_hex(0x1C1C1E), 0);
@@ -584,12 +578,12 @@ static lv_obj_t *ds_col(lv_obj_t *scr, int x, const char *name, lv_obj_t **val, 
 
 void tool_display_open(lv_obj_t *scr)
 {
-    title(scr, "ЭКРАН И ЗВУК");
-    ds.bcol = ds_col(scr, 72, "ЯРКОСТЬ", &ds.bval, &ds.bbar, ds_bdrag);
-    ds.vcol = ds_col(scr, 244, "ЗВУК", &ds.vval, &ds.vbar, ds_vdrag);
+    title(scr, "Display & sound");
+    ds.bcol = ds_col(scr, 72, "Light", &ds.bval, &ds.bbar, ds_bdrag);
+    ds.vcol = ds_col(scr, 244, "Sound", &ds.vval, &ds.vbar, ds_vdrag);
 
     ds.bmute = lv_button_create(ds.vcol);
-    lv_obj_set_size(ds.bmute, 100, 36);
+    lv_obj_set_size(ds.bmute, 110, 48);
     lv_obj_align(ds.bmute, LV_ALIGN_BOTTOM_MID, 0, -10);
     lv_obj_set_style_radius(ds.bmute, th->radius, 0);
     lv_obj_set_style_bg_opa(ds.bmute, LV_OPA_COVER, 0);
@@ -597,7 +591,7 @@ void tool_display_open(lv_obj_t *scr)
     lv_obj_set_style_border_width(ds.bmute, 1, 0);
     lv_obj_set_style_border_color(ds.bmute, lv_color_hex(0x2A2A2A), 0);
     lv_obj_add_event_cb(ds.bmute, ds_mute, LV_EVENT_CLICKED, NULL);
-    lv_obj_t *l = th_text(ds.bmute, th->small, th->dim, "ВЫКЛ");
+    lv_obj_t *l = th_text(ds.bmute, th->small, th->dim, "Off");
     lv_obj_center(l);
     ds_paint();
 }
@@ -612,18 +606,18 @@ static struct {
     int temp, code, hum, wind;
     int ht[4], hc[4], hn;
     bool has;
-} wt = {.temp = 12, .code = 2, .hum = 55, .wind = 3, .ht = {12, 11, 10, 9}, .hc = {2, 3, 3, 61}, .hn = 4, .has = true};
+} wt; /* empty until real data comes */
 
 static const char *wt_label(int code)
 {
-    if (code == 0) return "Ясно";
-    if (code <= 3) return "Облачно";
-    if (code <= 48) return "Туман";
-    if (code <= 67) return "Дождь";
-    if (code <= 77) return "Снег";
-    if (code <= 82) return "Ливень";
-    if (code <= 99) return "Гроза";
-    return "Погода";
+    if (code == 0) return "Clear";
+    if (code <= 3) return "Cloudy";
+    if (code <= 48) return "Fog";
+    if (code <= 67) return "Rain";
+    if (code <= 77) return "Snow";
+    if (code <= 82) return "Heavy rain";
+    if (code <= 99) return "Storm";
+    return "Unknown";
 }
 
 static const char *wt_icon(int code)
@@ -646,31 +640,36 @@ void tool_weather_set(int temp_c, int code, int hum, int wind_ms, const int *nex
 
 void tool_weather_open(lv_obj_t *scr)
 {
-    title(scr, "ПОГОДА");
+    title(scr, "Weather");
     char b[64];
-    lv_obj_t *t = th_text(scr, th->digits ? th->digits : th->big, th->text, "");
+    lv_obj_t *t = th_text(scr, th->digits, th->text, "");
     if (wt.has) snprintf(b, sizeof b, "%d°", wt.temp); else snprintf(b, sizeof b, "--");
     lv_label_set_text(t, b);
-    lv_obj_align(t, LV_ALIGN_TOP_MID, 0, 86);
+    lv_obj_align(t, LV_ALIGN_CENTER, 0, 128 - CX);
+    shell_state("weather has=%d temp=%d hours=%d", wt.has, wt.temp, wt.hn);
 
-    lv_obj_t *cond = th_text(scr, th->body, th->accent, wt.has ? wt_label(wt.code) : "НЕТ ДАННЫХ");
-    lv_obj_align(cond, LV_ALIGN_TOP_MID, 0, 148);
+    lv_obj_t *cond = th_text(scr, th->body, th->accent, wt.has ? wt_label(wt.code) : "No data yet");
+    lv_obj_align(cond, LV_ALIGN_TOP_MID, 0, 172);
+    if (!wt.has) {
+        lv_obj_align(th_text(scr, th->small, th->dim, "Open the web panel\nto load the weather"), LV_ALIGN_TOP_MID, 0, 230);
+        return;
+    }
 
-    snprintf(b, sizeof b, "Ветер %d м/с   Влажн. %d%%", wt.wind, wt.hum);
-    lv_obj_t *meta = th_text(scr, th->small, th->dim, wt.has ? b : "Синхр. через панель");
-    lv_obj_align(meta, LV_ALIGN_TOP_MID, 0, 184);
+    snprintf(b, sizeof b, "Wind %d m/s   Humidity %d%%", wt.wind, wt.hum);
+    lv_obj_t *meta = th_text(scr, th->small, th->dim, b);
+    lv_obj_align(meta, LV_ALIGN_TOP_MID, 0, 212);
 
-    static const char *lbl[4] = {"+1ч", "+3ч", "+6ч", "+12ч"};
-    for (int i = 0; i < 4; i++) {
-        int x = 72 + i * 84;
-        lv_obj_t *card = th_box(scr, x, 250, 74, 108, 12, 0x141414);
+    static const char *lbl[4] = {"+1 h", "+3 h", "+6 h", "+12 h"};
+    for (int i = 0; i < wt.hn; i++) {
+        int x = 67 + i * 84;
+        lv_obj_t *card = th_box(scr, x, 254, 80, 108, 12, 0x141414);
         lv_obj_set_style_border_width(card, 1, 0);
         lv_obj_set_style_border_color(card, lv_color_hex(0x2A2A2A), 0);
         lv_obj_t *h = th_text(card, th->tiny ? th->tiny : th->small, th->dim, lbl[i]);
         lv_obj_align(h, LV_ALIGN_TOP_MID, 0, 8);
-        lv_obj_t *it = th_text(card, th->tiny ? th->tiny : th->small, th->accent, (wt.has && i < wt.hn) ? wt_icon(wt.hc[i]) : "--");
+        lv_obj_t *it = th_text(card, th->tiny ? th->tiny : th->small, th->accent, wt_icon(wt.hc[i]));
         lv_obj_align(it, LV_ALIGN_TOP_MID, 0, 38);
-        if (wt.has && i < wt.hn) snprintf(b, sizeof b, "%d°", wt.ht[i]); else snprintf(b, sizeof b, "--");
+        snprintf(b, sizeof b, "%d°", wt.ht[i]);
         lv_obj_t *vt = th_text(card, th->body, th->text, b);
         lv_obj_align(vt, LV_ALIGN_TOP_MID, 0, 68);
     }
@@ -698,12 +697,18 @@ static void ca_show(void)
         }
     }
     lv_label_set_text(ca.expr, ex);
-    const char *r = ca.err ? "Ошибка" : (ca.entering_b ? (ca.b[0] ? ca.b : "0") : (ca.a[0] ? ca.a : "0"));
+    const char *r = ca.err ? "ERROR" : (ca.entering_b ? (ca.b[0] ? ca.b : "0") : (ca.a[0] ? ca.a : "0"));
     lv_label_set_text(ca.res, r);
+    th_fit(ca.res, 270);
     shell_state("calc %s", r);
 }
 
-static void ca_clear(void) { memset(&ca, 0, sizeof ca); ca_show(); }
+static void ca_clear(void) /* the numbers only: the labels stay */
+{
+    ca.a[0] = ca.b[0] = ca.op = 0;
+    ca.entering_b = ca.just_eq = ca.err = false;
+    ca_show();
+}
 
 static double ca_val(const char *s)
 {
@@ -722,7 +727,7 @@ static double ca_val(const char *s)
 
 static void ca_fmt(double v, char *out, size_t n)
 {
-    if (isnan(v) || isinf(v) || fabs(v) > 999999999.0) { snprintf(out, n, "Ошибка"); return; }
+    if (isnan(v) || isinf(v) || fabs(v) > 999999999.0) { snprintf(out, n, "ERROR"); return; }
     double r = round(v * 100000000.0) / 100000000.0;
     if (fabs(r - round(r)) < 0.0000001) snprintf(out, n, "%.0f", r);
     else {
@@ -746,7 +751,7 @@ static bool ca_eval(void)
     default: return false;
     }
     ca_fmt(v, ca.a, sizeof ca.a);
-    if (!strcmp(ca.a, "Ошибка")) { ca.err = true; return false; }
+    if (!strcmp(ca.a, "ERROR")) { ca.err = true; return false; }
     ca.b[0] = 0; ca.op = 0; ca.entering_b = false;
     return true;
 }
@@ -774,7 +779,7 @@ static void ca_input(const char *key)
         if (!t[0]) return;
         double v = ca_val(t) / 100.0;
         ca_fmt(v, t, 32);
-        if (!strcmp(t, "Ошибка")) ca.err = true;
+        if (!strcmp(t, "ERROR")) ca.err = true;
         ca_show(); sound_play(SFX_TICK); return;
     }
     if (!strcmp(key, "=")) {
@@ -845,11 +850,10 @@ void tool_calc_open(lv_obj_t *scr)
     lv_obj_align(ca.expr, LV_ALIGN_TOP_MID, 0, 82);
 
     ca.res = th_text(scr, th->big ? th->big : th->body, 0xFFFFFF, "0");
-    lv_obj_set_width(ca.res, 260);
-    lv_obj_set_height(ca.res, 48);
+    lv_obj_set_width(ca.res, 272);
     lv_label_set_long_mode(ca.res, LV_LABEL_LONG_CLIP);
     lv_obj_set_style_text_align(ca.res, LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_align(ca.res, LV_ALIGN_TOP_MID, 0, 108);
+    lv_obj_align(ca.res, LV_ALIGN_CENTER, 0, 134 - CX);
 
     /* Apple Watch style: C ± % /  7 8 9 x  4 5 6 -  1 2 3 +  0 . = */
     static const char *const keys[5][4] = {

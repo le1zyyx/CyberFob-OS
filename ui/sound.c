@@ -17,7 +17,7 @@ typedef struct { note_t n[MAX_NOTES]; int count; } phrase_t;
 static struct {
     int rate;
     float volume;
-    bool mute;
+    bool mute, force;
     phrase_t cur;
     volatile int pending;
     int i;
@@ -87,6 +87,8 @@ float sound_volume(void) { return s.mute ? 0 : s.volume; }
 float sound_level(void) { return s.volume; }
 void sound_mute(bool on) { s.mute = on; }
 bool sound_muted(void) { return s.mute; }
+void sound_force(bool on) { s.force = on; }
+bool sound_forced(void) { return s.force; }
 bool sound_busy(void) { return s.pending >= 0 || s.i < s.cur.count; }
 
 const char *sound_name(int id)
@@ -107,7 +109,7 @@ bool sound_render(int16_t *out, int n)
     }
     bool audible = false;
     const float dt = 1.0f / s.rate;
-    const float master = s.mute ? 0 : s.volume;
+    const float master = s.force ? 1 : s.mute ? 0 : s.volume;
     for (int k = 0; k < n; k++) {
         float y = 0;
         if (s.i < s.cur.count) {

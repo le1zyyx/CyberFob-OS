@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CyberFob — отладка</title>
+<title>CyberFob debug</title>
 <style>
 :root{--bg:#0a0a0b;--panel:#141416;--line:#26262a;--text:#f2f2f3;--dim:#9a9aa1;--faint:#5a5a62;--accent:#ff5a1f;--good:#39ff88;--bad:#ff3b30}
 *{box-sizing:border-box}
@@ -40,71 +40,69 @@ pre{background:#0e0e10;border:1px solid var(--line);border-radius:8px;padding:10
 <main>
   <div class="top">
     <div>
-      <h1>CyberFob · отладка</h1>
-      <p class="muted">Живое состояние брелока, приложения и журнал батареи.</p>
+      <h1>CyberFob debug</h1>
+      <p class="muted">Live status, apps and the battery log.</p>
     </div>
-    <div class="link"><span class="dot"></span><span id="state">Не подключён</span></div>
+    <div class="link"><span class="dot"></span><span id="state">Not connected</span></div>
   </div>
 
   <div class="grid">
     <div class="card">
-      <h2>Связь</h2>
-      <div class="row"><button class="main" id="usb">По кабелю</button><button id="ble">По Bluetooth</button></div>
-      <p class="muted" style="margin-top:10px">По Bluetooth выбери <b>CyberFob</b>. Кабель занимает порт: останови tools/fobdebug.py перед прошивкой.</p>
+      <h2>Connection</h2>
+      <div class="row"><button class="main" id="usb">Cable</button><button id="ble">Bluetooth</button></div>
+      <p class="muted" style="margin-top:10px">For Bluetooth, choose <b>CyberFob</b>. Only one program can use the cable: stop tools/fobdebug.py first.</p>
     </div>
 
     <div class="card">
-      <h2>Сейчас</h2>
+      <h2>Now</h2>
       <dl class="facts">
-        <dt>Экран</dt><dd id="scr">—</dd>
-        <dt>Циферблат</dt><dd id="face">—</dd>
-        <dt>Тема</dt><dd id="theme">—</dd>
-        <dt>Шаги</dt><dd id="steps">—</dd>
-        <dt>Батарея</dt><dd id="bat">—</dd>
-        <dt>Микрофон</dt><dd id="db">—</dd>
-        <dt>Сон</dt><dd id="timeout">—</dd>
-        <dt>Звук</dt><dd id="vol">—</dd>
-        <dt>Будильник</dt><dd id="alarm">—</dd>
-        <dt>Прошивка</dt><dd id="ver">—</dd>
+        <dt>Screen</dt><dd id="scr">—</dd>
+        <dt>Face</dt><dd id="face">—</dd>
+        <dt>Theme</dt><dd id="theme">—</dd>
+        <dt>Steps</dt><dd id="steps">—</dd>
+        <dt>Battery</dt><dd id="bat">—</dd>
+        <dt>Microphone</dt><dd id="db">—</dd>
+        <dt>Sleep</dt><dd id="timeout">—</dd>
+        <dt>Sound</dt><dd id="vol">—</dd>
+        <dt>Alarm</dt><dd id="alarm">—</dd>
+        <dt>Firmware</dt><dd id="ver">—</dd>
       </dl>
       <div class="state" id="game" style="margin-top:10px"></div>
     </div>
 
     <div class="card" style="grid-column:1/-1">
-      <h2>Приложения</h2>
+      <h2>Apps</h2>
       <div class="apps" id="apps"></div>
-      <div class="row"><button id="home">На циферблат</button><button id="menu">В меню</button><button data-btn="0">Верхняя кнопка</button><button data-btn="1">Нижняя кнопка</button><button id="update">Обновление</button></div>
+      <div class="row"><button id="home">Watch face</button><button id="menu">Menu</button><button data-btn="0">Top button</button><button data-btn="1">Bottom button</button><button id="update">Updating screen</button></div>
     </div>
 
     <div class="card">
-      <h2>Экран и звук</h2>
-      <label for="faceSel">Циферблат</label>
-      <select id="faceSel"><option value="0">Кибер</option><option value="1">Матрица</option><option value="2">Хронограф</option><option value="3">Минимал</option><option value="4">Спорт</option></select>
-      <label for="themeSel">Тема</label>
+      <h2>Display and sound</h2>
+      <label for="faceSel">Watch face</label>
+      <select id="faceSel"><option value="0">Cyberpunk</option><option value="1">Matrix</option><option value="2">Analog</option><option value="3">Minimal</option><option value="4">Sport</option></select>
+      <label for="themeSel">Theme</label>
       <select id="themeSel">
-        <option value="0">Тишина</option><option value="1">Приборка</option><option value="2">Apple</option><option value="3">Диагностика</option>
-        <option value="4">Ультра</option><option value="5">Сланец</option><option value="6">Nothing</option><option value="7">Матрица</option>
+        <option value="0">Silence</option><option value="1">Instrument</option><option value="2">Apple</option><option value="3">Diagnostics</option>
+        <option value="4">Ultra</option><option value="5">Slate</option><option value="6">Nothing</option><option value="7">Matrix</option>
       </select>
-      <label for="bright">Яркость</label>
+      <label for="bright">Brightness</label>
       <input type="range" id="bright" min="10" max="100" step="5" value="80">
-      <label for="vol">Громкость</label>
+      <label for="vol">Volume</label>
       <input type="range" id="volR" min="0" max="100" step="5" value="50">
-      <div class="row"><button id="mute">Тихий режим</button></div>
+      <div class="row"><button id="mute">Silent mode</button></div>
     </div>
 
     <div class="card">
-      <h2>Сон, шаги, будильник</h2>
-      <label for="pw">Гасить экран</label>
-      <select id="pw"><option value="15">15 секунд</option><option value="30">30 секунд</option><option value="60">1 минута</option><option value="120">2 минуты</option><option value="300">5 минут</option><option value="0">никогда</option></select>
-      <label for="goal">Цель по шагам</label>
-      <div class="row"><input type="number" id="goal" min="1000" max="50000" step="500" value="8000"><button id="goalSet">Задать</button></div>
-      <label for="alarmT">Будильник</label>
-      <div class="row"><input type="time" id="alarmT" value="07:30"><button id="alarmOn">Вкл</button></div>
+      <h2>Sleep and alarm</h2>
+      <label for="pw">Turn the screen off after</label>
+      <select id="pw"><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="0">never</option></select>
+      <label for="alarmT">Alarm</label>
+      <div class="row"><input type="time" id="alarmT" value="07:30"><button id="alarmOn">Turn on</button></div>
     </div>
 
     <div class="card" style="grid-column:1/-1">
-      <h2>Лог батареи</h2>
-      <div class="row"><button id="batGet">Скачать CSV</button><button id="batClear">Очистить</button><span class="muted" id="batState"></span></div>
+      <h2>Battery log</h2>
+      <div class="row"><button id="batGet">Download CSV</button><button id="batClear">Clear</button><span class="muted" id="batState"></span></div>
       <pre id="log"></pre>
     </div>
   </div>
@@ -112,14 +110,14 @@ pre{background:#0e0e10;border:1px solid var(--line);border-radius:8px;padding:10
 
 <script type="module">
 const $ = id => document.getElementById(id);
-const FACES = ['Кибер', 'Матрица', 'Хронограф', 'Минимал', 'Спорт'];
-const THEMES = ['Тишина', 'Приборка', 'Apple', 'Диагностика', 'Ультра', 'Сланец', 'Nothing', 'Матрица'];
-const APPS = [['settings','Система'],['calc','Калькулятор'],['display','Экран и звук'],['weather','Погода'],
-  ['qr','Quick QR'],['noise','Шумомер'],['timer','Время'],['torch','Фонарик'],
-  ['notify','Уведомления'],['music','Музыка'],['camera','Камера'],['bt','Bluetooth'],['remote','Пульт'],
-  ['pass','Пароли'],['find','Найти iPhone'],['games','Игры'],['block','Блоки'],['snake','Змейка'],['mines','Сапёр'],
-  ['g2048','2048'],['simon','Саймон'],['flappy','Орбита'],['pong','Пинг-понг'],['eight','Шар'],['decide','Выбор'],
-  ['xo','Крестики-нолики'],['c4','Четыре в ряд'],['duel','Дуэль']];
+const FACES = ['Cyberpunk', 'Matrix', 'Analog', 'Minimal', 'Sport'];
+const THEMES = ['Silence', 'Instrument', 'Apple', 'Diagnostics', 'Ultra', 'Slate', 'Nothing', 'Matrix'];
+const APPS = [['settings','Settings'],['calc','Calculator'],['display','Display'],['weather','Weather'],
+  ['qr','Quick QR'],['noise','Noise'],['timer','Clock'],['torch','Flashlight'],
+  ['notify','Messages'],['music','Music'],['camera','Camera'],['bt','Bluetooth'],['remote','Remote'],
+  ['pass','Passwords'],['find','Find iPhone'],['games','Games'],['block','Blocks'],['snake','Snake'],['mines','Mines'],
+  ['g2048','2048'],['simon','Simon'],['flappy','Orbit'],['pong','Ping-pong'],['eight','Magic 8 ball'],['decide','Yes or no'],
+  ['xo','Tic-tac-toe'],['c4','Four in a row'],['duel','Duel']];
 for (const [id, name] of APPS) $('apps').insertAdjacentHTML('beforeend', `<button data-app="${id}">${name}</button>`);
 
 let port = null, reader = null, ble = null, bleq = Promise.resolve(), cfg = null, batRows = null, alive = 0, muted = false;
@@ -137,13 +135,13 @@ function onLine(l) {
     $('scr').textContent = s.scr;
     $('face').textContent = `${FACES[s.face] || s.face}`;
     $('theme').textContent = THEMES[s.theme] || s.theme;
-    $('steps').textContent = `${s.steps} / ${s.goal} (лучший ${s.best})`;
+    $('steps').textContent = `${s.steps} / ${s.goal} (best ${s.best})`;
     $('bat').textContent = s.bat >= 0 ? `${s.bat}%${s.ch ? ' +' : ''}` : '—';
-    $('db').textContent = s.db >= 0 ? `${s.db} dB` : 'выкл';
-    $('timeout').textContent = s.timeout ? `${s.timeout} с` : 'никогда';
+    $('db').textContent = s.db >= 0 ? `${s.db} dB` : 'off';
+    $('timeout').textContent = s.timeout ? `${s.timeout} s` : 'never';
     muted = s.muted;
-    $('vol').textContent = s.muted ? 'тихо' : `${Math.round(s.vol * 100)}%`;
-    $('alarm').textContent = s.alarm[2] ? `${String(s.alarm[0]).padStart(2,'0')}:${String(s.alarm[1]).padStart(2,'0')}` : 'выкл';
+    $('vol').textContent = s.muted ? 'silent' : `${Math.round(s.vol * 100)}%`;
+    $('alarm').textContent = s.alarm[2] ? `${String(s.alarm[0]).padStart(2,'0')}:${String(s.alarm[1]).padStart(2,'0')}` : 'off';
     $('game').textContent = s.state || '';
     if (cfg) cfg.bat = s.bat;
   } else if (l.startsWith('@C ')) {
@@ -151,10 +149,10 @@ function onLine(l) {
     $('ver').textContent = cfg.ver;
     $('faceSel').value = cfg.face; $('themeSel').value = cfg.theme;
     $('bright').value = cfg.bright; $('pw').value = cfg.timeout;
-    $('volR').value = Math.round(cfg.vol * 100); $('goal').value = cfg.goal;
+    $('volR').value = Math.round(cfg.vol * 100);
     $('alarmT').value = `${String(cfg.alarm[0]).padStart(2,'0')}:${String(cfg.alarm[1]).padStart(2,'0')}`;
     $('alarmOn').classList.toggle('on', !!cfg.alarm[2]);
-    $('alarmOn').textContent = cfg.alarm[2] ? 'Выкл' : 'Вкл';
+    $('alarmOn').textContent = cfg.alarm[2] ? 'Turn off' : 'Turn on';
     $('mute').classList.toggle('on', !!cfg.muted);
   } else if (l.startsWith('@B ') && batRows) {
     if (l === '@B end') {
@@ -164,9 +162,9 @@ function onLine(l) {
       }).join('\n') + '\n';
       const a = Object.assign(document.createElement('a'), {href: URL.createObjectURL(new Blob([csv], {type: 'text/csv'})), download: 'cyberfob-battery.csv'});
       a.click();
-      $('batState').textContent = `${batRows.length} строк`;
+      $('batState').textContent = `${batRows.length} rows`;
       batRows = null;
-    } else { batRows.push(l.slice(3)); $('batState').textContent = `${batRows.length} строк`; }
+    } else { batRows.push(l.slice(3)); $('batState').textContent = `${batRows.length} rows`; }
   }
 }
 async function readLoop() {
@@ -190,7 +188,7 @@ async function openPort(p) {
   port = p;
   await port.open({baudRate: 115200});
   try { await port.setSignals({dataTerminalReady: false, requestToSend: false}); } catch (e) {}
-  readLoop(); conn(true, 'По кабелю'); cfg = null;
+  readLoop(); conn(true, 'Cable'); cfg = null;
   const ask = setInterval(() => { if (cfg || !port) clearInterval(ask); else send('config'); }, 1000);
 }
 async function closePort() {
@@ -203,7 +201,7 @@ async function closePort() {
 }
 $('usb').onclick = async () => {
   try { await openPort(await navigator.serial.requestPort({filters: [{usbVendorId: 0x303a}]})); }
-  catch (e) { if (e.name !== 'NotFoundError') conn(false, 'Не вышло: ' + e.message); }
+  catch (e) { if (e.name !== 'NotFoundError') conn(false, 'That did not work: ' + e.message); }
 };
 $('ble').onclick = async () => {
   const SVC = '50495044-4247-4b45-5950-455400000001', RX = '50495044-4247-4b45-5950-455400000002', TX = '50495044-4247-4b45-5950-455400000003';
@@ -219,11 +217,11 @@ $('ble').onclick = async () => {
       while ((i = acc.indexOf('\n')) >= 0) onLine(acc.slice(0, i)), acc = acc.slice(i + 1);
     });
     await tx.startNotifications();
-    dev.addEventListener('gattserverdisconnected', () => { ble = null; conn(false, 'Bluetooth отключился'); });
-    conn(true, 'По Bluetooth'); send('config');
+    dev.addEventListener('gattserverdisconnected', () => { ble = null; conn(false, 'Bluetooth is disconnected'); });
+    conn(true, 'Bluetooth'); send('config');
   } catch (e) { if (e.name !== 'NotFoundError') conn(false, 'Bluetooth: ' + e.message); }
 };
-setInterval(() => { if ((port || ble) && alive && Date.now() - alive > 4000) conn(false, 'Брелок не отвечает'); }, 1000);
+setInterval(() => { if ((port || ble) && alive && Date.now() - alive > 4000) conn(false, 'The watch does not answer'); }, 1000);
 
 $('apps').onclick = e => { const a = e.target.dataset.app; if (a) send('open ' + a); };
 $('home').onclick = () => send('home');
@@ -236,10 +234,9 @@ $('bright').oninput = e => send('bright ' + e.target.value);
 $('volR').oninput = e => send('vol ' + e.target.value);
 $('mute').onclick = () => { muted = !muted; send('mute ' + (muted ? 1 : 0)); $('mute').classList.toggle('on', muted); };
 $('pw').onchange = e => send('power ' + e.target.value);
-$('goalSet').onclick = () => send('goal ' + $('goal').value);
 $('alarmOn').onclick = () => { const [h, m] = $('alarmT').value.split(':'); const on = !$('alarmOn').classList.contains('on'); send(`alarm ${+h} ${+m} ${on ? 1 : 0}`); };
 $('batGet').onclick = () => { batRows = []; send('bat'); };
-$('batClear').onclick = () => { if (confirm('Стереть лог батареи?')) send('bat clear'); };
+$('batClear').onclick = () => { if (confirm('Delete the battery log?')) send('bat clear'); };
 </script>
 </body>
 </html>

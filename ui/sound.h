@@ -24,6 +24,8 @@ float sound_volume(void);      /* what the UI shows: 0 when muted */
 float sound_level(void);       /* the stored level, mute aside */
 void sound_mute(bool on);         /* the persisted global mute */
 bool sound_muted(void);
+void sound_force(bool on);        /* the alarm: full volume and no mute while on; the stored level stays as it was */
+bool sound_forced(void);
 bool sound_busy(void);
 /* Fill n mono 16-bit samples (silence when idle); returns true if anything was audible. */
 bool sound_render(int16_t *out, int n);

@@ -27,25 +27,28 @@ Facts from the device log (2026-12-30, 892 one-minute rows, old firmware):
 - [x] Battery percent: the gauge is held within 10% of what the voltage says (curve from the device log)
 - [x] AXP2101 settings read from the device: 200 mA to 4.2 V, kept. Precharge and end-of-charge current were at the chip's default 125 mA, now 50 and 25 mA as in the board maker's example (1.2.1)
 - Note: battery temperature does not limit charging (register 50 bit 4 is set at the factory, its sensor current is off). Left as it is.
-- [ ] Device: `pmu` on 1.2.1 shows 61=02 and 63=11, and a full charge ends
+- [x] Device: `pmu` shows 61=02 and 63=11 (read on 1.3.0; the board still ran 1.2.0 before that)
+- [ ] Device: a full charge ends
+- [x] Device: the button and a touch wake it without USB (tested on 1.2.0)
 - [x] Log charger state, TS and VBUS (`pmu`, also at boot)
 - [x] Show charging on the watchface, in the menu and on a charging screen
 - [x] Lift-to-wake: a turn of the wrist wakes it, walking does not
 - [x] Screen may sleep in every app (60 s to 10 min without a touch)
 - [ ] Device: charge from low to full, then a battery log of a normal day
 
-## Phase 2: Bugs and English
-- [ ] Digits and symbols missing in the large fonts (calculator, timer, sliders, weather)
-- [ ] Calculator: C kills the display
-- [ ] Minesweeper: reveal stack overflow
-- [ ] Cyberpunk seconds frozen; theme change does not update the face; 00:00 after a theme change
-- [ ] Exit button covers titles and scores in all games
-- [ ] Alarm: rings only once a day after a change; leaves volume at 100%
-- [ ] Weather: no invented values before real data arrives
-- [ ] All UI and web panel text in simple English
-- [ ] Tests that catch each of these
+## Phase 2: Bugs and English - done in 1.3.0
+- [x] Digits and symbols missing in the large fonts (calculator, timer, sliders, weather)
+- [x] Calculator: C kills the display
+- [x] Minesweeper: reveal stack overflow
+- [x] Cyberpunk seconds frozen; theme change does not update the face; 00:00 after a theme change
+- [x] Exit button covers titles and scores in all games
+- [x] Alarm: rings only once a day after a change; leaves volume at 100%
+- [x] Weather: no invented values before real data arrives
+- [x] All UI and web panel text in simple English
+- [x] Tests that catch each of these
 
 ## Phase 3: Smoothness
+Facts (1.3.0): watchface render 45 ms, 8 fps; worst refresh when an app opens 100-180 ms.
 - [ ] Measure first: fps, render, TE wait, worst frame (serial log). Old firmware: menu render 53 ms, worst refresh 98-110 ms
 - [ ] Buffers: render while the previous frame is sent
 - [ ] Partial redraws; cheaper screen transitions

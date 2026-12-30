@@ -6,39 +6,39 @@
 
 #define SCR 466
 
-LV_FONT_DECLARE(font_silence_20) LV_FONT_DECLARE(font_silence_28) LV_FONT_DECLARE(font_silence_96)
+LV_FONT_DECLARE(font_silence_20) LV_FONT_DECLARE(font_silence_28) LV_FONT_DECLARE(font_silence_56) LV_FONT_DECLARE(font_silence_96)
 LV_FONT_DECLARE(font_instr_20) LV_FONT_DECLARE(font_instr_28) LV_FONT_DECLARE(font_instr_96) LV_FONT_DECLARE(font_instr_56) LV_FONT_DECLARE(font_instr_40)
-LV_FONT_DECLARE(font_apple_20) LV_FONT_DECLARE(font_apple_28) LV_FONT_DECLARE(font_apple_96)
+LV_FONT_DECLARE(font_apple_20) LV_FONT_DECLARE(font_apple_28) LV_FONT_DECLARE(font_apple_56) LV_FONT_DECLARE(font_apple_96)
 LV_FONT_DECLARE(font_diag_16) LV_FONT_DECLARE(font_diag_16b) LV_FONT_DECLARE(font_diag_20) LV_FONT_DECLARE(font_diag_20b)
 LV_FONT_DECLARE(font_diag_28)
 LV_FONT_DECLARE(font_diag_96) LV_FONT_DECLARE(font_diag_56) LV_FONT_DECLARE(font_diag_40)
 
 const theme_t themes[TH_COUNT] = {
-    [TH_SILENCE] = {.name = "Тишина", .bg = 0x000000, .text = 0xF2F2F2, .dim = 0x8C8C8C, .faint = 0x262626, .panel = 0x1A1A1A,
+    [TH_SILENCE] = {.name = "Silence", .bg = 0x000000, .text = 0xF2F2F2, .dim = 0x8C8C8C, .faint = 0x262626, .panel = 0x1A1A1A,
                     .accent = 0xFF3B30, .good = 0xF2F2F2, .small = &font_silence_20, .tiny = &font_silence_20, .tiny_bold = &font_silence_20, .body = &font_silence_28,
-                    .digits = &font_silence_96, .caps = true, .radius = LV_RADIUS_CIRCLE, .icons = ICONS_OUTLINE,
+                    .digits = &font_silence_96, .big = &font_silence_56, .caps = true, .radius = LV_RADIUS_CIRCLE, .icons = ICONS_OUTLINE,
                     .clock = CLOCK_DOTS, .meter = METER_DOTS, .menu = MENU_LIST},
-    [TH_INSTRUMENT] = {.name = "Приборка", .bg = 0x000000, .text = 0xE8E6E1, .dim = 0xA3A09A, .faint = 0x2A2A2A, .panel = 0x1C1C1C,
+    [TH_INSTRUMENT] = {.name = "Instrument", .bg = 0x000000, .text = 0xE8E6E1, .dim = 0xA3A09A, .faint = 0x2A2A2A, .panel = 0x1C1C1C,
                        .accent = 0xFF5A1F, .good = 0xE8E6E1, .small = &font_instr_20, .tiny = &font_instr_20, .tiny_bold = &font_instr_20, .body = &font_instr_28,
                        .digits = &font_instr_96, .big = &font_instr_56, .title = &font_instr_40, .caps = true, .radius = 6, .icons = ICONS_OUTLINE, .clock = CLOCK_DIAL,
                        .meter = METER_SEGMENTS, .menu = MENU_LIST},
     [TH_APPLE] = {.name = "Apple", .bg = 0x000000, .text = 0xFFFFFF, .dim = 0x8E8E93, .faint = 0x3A3A3C, .panel = 0x1C1C1E,
-                  .accent = 0x0091FF, .good = 0x30D158, .small = &font_apple_20, .tiny = &font_apple_20, .tiny_bold = &font_apple_20, .body = &font_apple_28, .digits = &font_apple_96,
+                  .accent = 0x0091FF, .good = 0x30D158, .small = &font_apple_20, .tiny = &font_apple_20, .tiny_bold = &font_apple_20, .body = &font_apple_28, .digits = &font_apple_96, .big = &font_apple_56,
                   .caps = false, .radius = LV_RADIUS_CIRCLE, .icons = ICONS_GLASS, .clock = CLOCK_BIG, .meter = METER_BAR,
                   .menu = MENU_LIST},
-    [TH_DIAG] = {.name = "Диагностика", .bg = 0x3A1F1B, .text = 0xE6D8C3, .dim = 0xB9A592, .faint = 0x5A3530, .panel = 0x4A2A26,
+    [TH_DIAG] = {.name = "Diagnostics", .bg = 0x3A1F1B, .text = 0xE6D8C3, .dim = 0xB9A592, .faint = 0x5A3530, .panel = 0x4A2A26,
                  .accent = 0xE6D8C3, .good = 0xE6D8C3, .grid = 0x5A3530, .mute = 0x8A6A60, .off = 0x4F2B26, .small = &font_diag_20, .body = &font_diag_28,
                  .digits = &font_diag_96, .big = &font_diag_56, .title = &font_diag_40, .tiny = &font_diag_16, .tiny_bold = &font_diag_16b, .button = &font_diag_20b, .caps = true, .radius = 0, .icons = ICONS_BLOCKS, .clock = CLOCK_BLOCKS,
                  .meter = METER_BLOCKS, .menu = MENU_LIST},
     /* Apple Ultra Modular: pure OLED black, international orange with a warm white second ink */
-    [TH_ULTRA] = {.name = "Ультра", .bg = 0x000000, .text = 0xF5F0E6, .dim = 0xA8A29A, .faint = 0x2A2520, .panel = 0x17120C,
+    [TH_ULTRA] = {.name = "Ultra", .bg = 0x000000, .text = 0xF5F0E6, .dim = 0xA8A29A, .faint = 0x2A2520, .panel = 0x17120C,
                   .accent = 0xFF6A00, .good = 0xF5F0E6, .small = &font_instr_20, .tiny = &font_instr_20, .tiny_bold = &font_instr_20, .body = &font_instr_28,
                   .digits = &font_instr_96, .big = &font_instr_56, .title = &font_instr_40, .caps = true, .radius = LV_RADIUS_CIRCLE,
                   .icons = ICONS_GLASS, .clock = CLOCK_BIG, .meter = METER_SEGMENTS, .menu = MENU_LIST},
     /* Galaxy Classic Slate: deep charcoal, silver and ice blue */
-    [TH_SLATE] = {.name = "Сланец", .bg = 0x0E1216, .text = 0xE6EDF3, .dim = 0x8B98A5, .faint = 0x27303A, .panel = 0x161D24,
+    [TH_SLATE] = {.name = "Slate", .bg = 0x0E1216, .text = 0xE6EDF3, .dim = 0x8B98A5, .faint = 0x27303A, .panel = 0x161D24,
                   .accent = 0x7FE7FF, .good = 0xC9D1D9, .small = &font_apple_20, .tiny = &font_apple_20, .tiny_bold = &font_apple_20, .body = &font_apple_28,
-                  .digits = &font_apple_96, .big = &font_apple_96, .title = &font_apple_28, .caps = false, .radius = 16,
+                  .digits = &font_apple_96, .big = &font_apple_56, .caps = false, .radius = 16,
                   .icons = ICONS_GLASS, .clock = CLOCK_DIAL, .meter = METER_BAR, .menu = MENU_LIST},
     /* Nothing Industrial: matte black, stark white, one crimson accent */
     [TH_NOTHING] = {.name = "Nothing", .bg = 0x030303, .text = 0xF5F5F5, .dim = 0x8A8A8A, .faint = 0x262626, .panel = 0x141414,
@@ -46,7 +46,7 @@ const theme_t themes[TH_COUNT] = {
                     .digits = &font_diag_96, .big = &font_diag_56, .title = &font_diag_40, .caps = true, .radius = 22,
                     .icons = ICONS_BLOCKS, .clock = CLOCK_BLOCKS, .meter = METER_BLOCKS, .menu = MENU_LIST},
     /* Cyber Matrix: obsidian, electric cyan and phosphor green */
-    [TH_MATRIX] = {.name = "Матрица", .bg = 0x020806, .text = 0xD8FFE8, .dim = 0x5FA77C, .faint = 0x10301F, .panel = 0x07160F,
+    [TH_MATRIX] = {.name = "Matrix", .bg = 0x020806, .text = 0xD8FFE8, .dim = 0x5FA77C, .faint = 0x10301F, .panel = 0x07160F,
                    .accent = 0x00E5FF, .good = 0x39FF14, .grid = 0x0C2418, .small = &font_diag_20, .tiny = &font_diag_16, .tiny_bold = &font_diag_16b, .body = &font_diag_28,
                    .digits = &font_diag_96, .big = &font_diag_56, .title = &font_diag_40, .button = &font_diag_20b, .caps = true, .radius = 4,
                    .icons = ICONS_BLOCKS, .clock = CLOCK_BLOCKS, .meter = METER_BLOCKS, .menu = MENU_LIST},
@@ -64,6 +64,11 @@ static void caps(char *out, const char *text, int max) /* every case pair is the
     const unsigned char *s = (const unsigned char *)text;
     int n = 0;
     while (*s && n < max) {
+        size_t f = *s == '%' ? 1 + strspn((const char *)s + 1, "0123456789.") : 0;
+        if (f && s[f] >= 'a' && s[f] <= 'z') { /* a printf format keeps its case */
+            for (; f + 1 && n < max; f--) out[n++] = (char)*s++;
+            continue;
+        }
         if (*s >= 'a' && *s <= 'z') { out[n++] = (char)(*s++ - 32); continue; }
         if (s[0] == 0xD0 && s[1] >= 0xB0 && s[1] <= 0xBF) { out[n++] = (char)0xD0, out[n++] = (char)(s[1] - 0x20), s += 2; continue; } /* а..п */
         if (s[0] == 0xD1 && s[1] >= 0x80 && s[1] <= 0x8F) { out[n++] = (char)0xD0, out[n++] = (char)(s[1] + 0x20), s += 2; continue; } /* р..я */
@@ -98,6 +103,20 @@ lv_obj_t *th_text(lv_obj_t *parent, const lv_font_t *font, uint32_t color, const
     return l;
 }
 
+void th_fit(lv_obj_t *label, int width)
+{
+    const lv_font_t *const fonts[] = {th->big, th->title, th->body, th->small};
+    int space = lv_obj_get_style_text_letter_space(label, 0);
+    for (int i = 0; i < 4; i++) {
+        if (!fonts[i]) continue;
+        lv_point_t size;
+        lv_text_get_size(&size, lv_label_get_text(label), fonts[i], space, 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+        if (size.x > width && i < 3) continue;
+        if (lv_obj_get_style_text_font(label, 0) != fonts[i]) lv_obj_set_style_text_font(label, fonts[i], 0);
+        return;
+    }
+}
+
 /* primary: filled with the accent (Apple: a tinted glass capsule); secondary: outlined */
 lv_obj_t *th_button(lv_obj_t *parent, const char *text, bool primary, lv_event_cb_t cb)
 {
@@ -127,7 +146,7 @@ lv_obj_t *th_button(lv_obj_t *parent, const char *text, bool primary, lv_event_c
     return b;
 }
 
-/* the dot grid of "Диагностика", rendered once into a full-screen background: one blit per redraw instead of a
+/* the dot grid of "Diagnostics", rendered once into a full-screen background: one blit per redraw instead of a
    tiled 11x11 image (some 1700 small blits for the whole screen, a fifth of a menu frame on the board) */
 static lv_draw_buf_t *grid_bg;
 static uint32_t grid_for = 0xFFFFFFFF;
@@ -322,7 +341,7 @@ const char *const th_glyph[10][7] = {
     {"00110", "01000", "10000", "11110", "10001", "10001", "01110"}, {"11111", "00001", "00010", "00100", "01000", "01000", "01000"},
     {"01110", "10001", "10001", "01110", "10001", "10001", "01110"}, {"01110", "10001", "10001", "01111", "00001", "00010", "01100"},
 };
-/* ---------- the terminal look (Диагностика): everything is cells, 9 px on an 11 px pitch ---------- */
+/* ---------- the terminal look (Diagnostics): everything is cells, 9 px on an 11 px pitch ---------- */
 
 /* block digits for a shape like "00:00": 5x7 cells a digit, a one-cell colon, one cell between; returns the count */
 int th_blocks(th_cell_t *c, int x0, int y0, const char *shape, int pitch, int size)

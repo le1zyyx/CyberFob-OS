@@ -22,6 +22,7 @@ if(EMSCRIPTEN)
 else()
     set(APP fobsim)
     add_executable(fobsim main.c fakephone.c ${UI})
+    target_compile_options(fobsim PRIVATE -fsanitize=bounds -fsanitize-trap=bounds) # a write past an array stops the run
     add_executable(logic_test logic_test.c ../ui/rng.c ../ui/step.c ../ui/battery.c ../ui/imu.c)
     target_include_directories(logic_test PRIVATE ../ui)
     target_link_libraries(logic_test PRIVATE m)

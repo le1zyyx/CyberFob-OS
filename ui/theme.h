@@ -13,7 +13,8 @@ typedef struct {
     const char *name;
     uint32_t bg, text, dim, faint, panel, accent, good, grid; /* grid: dot pattern colour, 0 = none */
     uint32_t mute, off;                       /* terminal only: third ink, an unlit cell */
-    const lv_font_t *small, *body, *digits, *big, *title; /* capitals only, may be NULL: big for the badge, title for a track */
+    const lv_font_t *small, *body, *digits, *big, *title; /* no small letters in the last three. digits: 0-9 % . : - and degrees;
+                                                               big: capitals, digits, signs; title: capitals, may be NULL */
     const lv_font_t *tiny, *tiny_bold, *button; /* terminal only: 16 px data rows and headers, 20 px semibold buttons */
     bool caps;   /* labels in capitals */
     int radius;  /* buttons and cards; LV_RADIUS_CIRCLE for pills */
@@ -32,9 +33,10 @@ uint32_t th_off(void);
 const char *th_label(const char *text);              /* upper-cased when the theme writes in capitals */
 lv_obj_t *th_text(lv_obj_t *parent, const lv_font_t *font, uint32_t color, const char *text);
 lv_obj_t *th_button(lv_obj_t *parent, const char *text, bool primary, lv_event_cb_t cb);
+void th_fit(lv_obj_t *label, int width);              /* the largest font its text fits in; digits and capitals only */
 void th_screen(lv_obj_t *scr);                        /* background colour and the dot grid */
 
-/* ---------- "Диагностика": the terminal look, built from cells on an 11 px pitch (see the design canvas) ---------- */
+/* ---------- "Diagnostics": the terminal look, built from cells on an 11 px pitch (see the design canvas) ---------- */
 #define TH_TERMINAL (th == &themes[TH_DIAG])
 #define TH_UP "\xE2\x96\xB2" /* triangles for the hardware button hints, in the terminal fonts only */
 #define TH_DOWN "\xE2\x96\xBC"

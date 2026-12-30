@@ -18,7 +18,7 @@ int shell_menu_style(void);
 bool shell_open(const char *id);
 void shell_menu(void);                                  /* open the launcher from the watchface */
 void shell_home(void);                                  /* back to the watchface */
-void shell_updating(void);                              /* "Обновление" over everything, held lit */
+void shell_updating(void);                              /* "Updating" over everything, held lit */
 int64_t shell_local_time(void);
 void shell_battery(int percent, int state);             /* BAT_* from battery.h */
 int shell_battery_state(void);

@@ -18,6 +18,7 @@ def run(events="", secs=1.2, name="x", fps=20, rec=False):
         args += ["--wav", wavp]
     out = subprocess.run(args, check=True, capture_output=True, text=True).stdout
     status = dict(re.findall(r"(\w+)=(\S*)", out.splitlines()[-2]))
+    status["lint"] = out.splitlines()[-3][len("lint: "):] # letters the font lacks, Cyrillic, labels and buttons on top of each other
     state = out.splitlines()[-1][len("state: "):]
     img = Image.open(path).convert("RGB")
     return img, status, state, wavp
@@ -291,6 +292,78 @@ for a in ("block", "snake", "mines", "g2048", "xo", "c4", "duel", "pass", "setti
     img, st, _, _ = run(f"0:H3 0.4:o{a}", 1.8, "theme_app_" + a)
     p = ink(img)
     check(f"{a} redraws in the terminal theme", st["screen"] == a and len(p) > 150, (st, len(p)))
+
+# ---------- no missing letters, no Russian, nothing on top of anything else, in every theme ----------
+CLEAN = "glyphs=0 cyr=0 cross=0"
+def clean(name, events, secs=1.2):
+    _, st, _, _ = run(events, secs, "lint")
+    if st["lint"] != CLEAN:
+        check(f"{name} has clean text", False, st["lint"])
+    return st["lint"] == CLEAN
+CALC = {"7": "125,243", "9": "269,243", "-": "341,301", "=": "341,417", "/": "341,185", "0": "161,417", "%": "269,185"}
+def keys(s):
+    return "0.2:ocalc " + " ".join(f"{0.5 + 0.2 * i:.1f}:d{CALC[k]} {0.6 + 0.2 * i:.1f}:u" for i, k in enumerate(s))
+for t in range(8):
+    good = [clean(f"theme {t} {a}", f"0:H{t} 0.1:V50 0.2:o{a}") for a in APPS]
+    good += [clean(f"theme {t} {a} with a link", f"0:H{t} 0:L2 0:X2 0.2:o{a}") for a in ("remote", "camera", "music", "bt")]
+    good += [clean(f"theme {t} face {f}", f"0:H{t} 0.1:f{f}") for f in range(5)]
+    good += [clean(f"theme {t} calculator {s}", f"0:H{t} " + keys(s), 0.8 + 0.2 * len(s)) for s in ("7-9=", "7/0=", "9%")]
+    good += [clean(f"theme {t} weather with data", f"0:H{t} 0:w-12 0.2:oweather"),
+             clean(f"theme {t} stopwatch", f"0:H{t} 0.2:otimer 0.5:d233,82 0.55:u 0.8:P 1.2:P", 1.7),
+             clean(f"theme {t} alarm", f"0:H{t} 0.2:otimer 0.5:d333,82 0.55:u 0.8:d233,387 0.85:u"),
+             clean(f"theme {t} alarm is off", f"0:H{t} 0.2:otimer 0.5:d333,82 0.55:u")]
+    check(f"theme {t}: clean text on all screens", all(good))
+
+# ---------- phase 2 bugs ----------
+fresh, _, _, _ = run("0:ocalc", 2.0, "calc_new")
+used, _, _, _ = run(keys("7-9").replace("0.2:ocalc", "0:ocalc") + " 1.4:d125,185 1.5:u", 2.0, "calc_c")
+check("calculator: C leaves the screen as new", digest(fresh) == digest(used))
+_, _, state, _ = run(keys("7-9").replace("0.2:ocalc", "0:ocalc") + " 1.4:d125,185 1.5:u 1.7:d125,243 1.8:u", 2.2, "calc_c7")
+check("calculator: digits work after C", "calc 7" in state, state)
+
+for f in (0, 2, 3, 4):
+    a, _, _, _ = run(f"0:f{f} 0:H3", 4, f"theme_first{f}")
+    b, _, _, _ = run(f"0:f{f} 1:H3", 4, f"theme_later{f}")
+    c, st, _, _ = run(f"0:f{f} 0.3:P 1:H3 1.5:B", 4, f"theme_menu{f}")
+    d, _, _, _ = run(f"0:f{f} 0:H0", 4, f"theme_other{f}")
+    check(f"watchface {f}: a new theme redraws it with the right time", digest(a) == digest(b) != digest(d))
+    check(f"watchface {f}: so does one picked in the menu", st["screen"] == "watch" and digest(a) == digest(c), st)
+a, _, _, _ = run("0:f0", 1.5, "sec1")
+b, _, _, _ = run("0:f0", 4.5, "sec4")
+check("cyberpunk: the seconds move", digest(a) != digest(b))
+
+_, _, state, _ = run("0:oweather", 1.4, "weather_none")
+check("weather: no numbers without data", "has=0" in state, state)
+_, _, state, _ = run("0:w-12 0.2:oweather", 1.4, "weather_data")
+check("weather: shows what came", "has=1 temp=-12 hours=4" in state, state)
+
+for x, y in ((0, 0), (2, 2), (5, 5), (3, 1), (1, 4)):
+    _, st, state, _ = run(f"0:omines 0.5:d{108 + 50 * x},{121 + 50 * y} 0.6:u", 1.2, "mines_open")
+    check(f"minesweeper: opens from cell {x},{y}", st["screen"] == "mines" and between(state, "over") in (0, 1), state)
+
+for seed, c in ((56, 14), (94, 20), (186, 20)): # boards with a big empty area: they overran the list of cells to open
+    try:
+        _, st, _, _ = run(f"0:omines 0.4:r{seed} 0.5:d{108 + 50 * (c % 6)},{121 + 50 * (c // 6)} 0.6:u", 0.8, "mines_big")
+        check(f"minesweeper: a big empty area opens, board {seed}", st["screen"] == "mines", st)
+    except subprocess.CalledProcessError as e:
+        check(f"minesweeper: a big empty area opens, board {seed}", False, e.returncode)
+
+# the alarm: 07:30 on, rings; stopped and moved to 07:31, it rings again the same day
+def loud(wavp, a, b):
+    with wave.open(wavp, "rb") as w:
+        r = w.getframerate()
+        raw = w.readframes(w.getnframes())[int(a * r) * 2:int(b * r) * 2]
+    return max((abs(int.from_bytes(raw[i:i + 2], "little", signed=True)) for i in range(0, len(raw), 2)), default=0)
+SET = "0.1:otimer 0.4:d333,82 0.45:u 0.8:d233,387 0.85:u 1.2:T19.495" # on, then the clock shows 07:29:43
+STOP = "30:d233,383 30.1:u"
+_, st, _, w = run(f"0:K40 {SET} {STOP} 33:d319,135 33.1:u", 95, "alarm", fps=10, rec=True)
+check("alarm rings", loud(w, 17, 29) > 150, loud(w, 17, 29))
+check("alarm: Stop stops it", loud(w, 40, 70) < 60, loud(w, 40, 70))
+check("alarm: changed on the same day, it rings again", loud(w, 77, 94) > 150, loud(w, 77, 94))
+_, st, _, w2 = run(f"0:K40 {SET} {STOP}", 40, "alarm_vol", fps=10, rec=True)
+check("alarm: the volume stays as it was", st["vol"] == "0.40" and st["muted"] == "0", st)
+_, st, _, w = run(f"0:k {SET} {STOP}", 40, "alarm_mute", fps=10, rec=True)
+check("alarm: rings in silent mode and leaves it on", loud(w, 17, 29) > 150 and st["muted"] == "1", (loud(w, 17, 29), st))
 
 print("\nall ok" if ok else "\nFAILED")
 sys.exit(0 if ok else 1)

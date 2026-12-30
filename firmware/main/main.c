@@ -706,7 +706,7 @@ static void audio_task(void *arg)
             }
             open = true;
         }
-        int vol = (int)(sound_volume() * 100.0f + 0.5f);
+        int vol = sound_forced() ? 100 : (int)(sound_volume() * 100.0f + 0.5f);
         if (vol < 0) vol = 0;
         if (vol > 100) vol = 100;
         esp_codec_dev_set_out_vol(spk, vol);

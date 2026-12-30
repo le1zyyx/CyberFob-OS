@@ -12,8 +12,8 @@
 #define CX (SCR / 2)
 #define FACES 5
 
-static const char *const WD[] = {"вс", "пн", "вт", "ср", "чт", "пт", "сб"};
-static const char *const MON[] = {"янв", "фев", "мар", "апр", "мая", "июн", "июл", "авг", "сен", "окт", "ноя", "дек"};
+static const char *const WD[] = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+static const char *const MON[] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
 
 /* ---------- matrix rain ---------- */
 #define RAIN_COLS 33
@@ -44,8 +44,8 @@ static struct {
     lv_obj_t *mn_time, *mn_date, *mn_bat, *mn_arc, *mn_brand;
     lv_obj_t *sp_time, *sp_date, *sp_steps, *sp_goal, *sp_bat, *sp_ring[2];
     lv_timer_t *timer;
-    int face, last_min, last_steps, last_bat, last_power, frame;
-} w = {.face = 0, .last_min = -1, .last_steps = -1, .last_bat = -1};
+    int face, last_sec, last_min, last_steps, last_bat, last_power, frame;
+} w;
 
 static void tick(lv_timer_t *t);
 static void rain_step(void);
@@ -83,10 +83,10 @@ static void build_cyber(lv_obj_t *t)
 {
     w.cy_head = label(t, th->tiny ? th->tiny : th->small, th->accent, "CYBERFOB", 0, -158);
     lv_obj_set_style_text_letter_space(w.cy_head, 10, 0);
-    w.cy_time = label(t, th->digits, th->text, "00:00", 0, -78);
+    w.cy_time = label(t, th->digits, th->text, "00:00", 0, -54);
     lv_obj_set_style_text_letter_space(w.cy_time, 3, 0);
-    w.cy_sec = label(t, th->body, th->accent, "00", 0, -22);
-    w.cy_date = label(t, th->small, th->dim, "", 0, 10);
+    w.cy_sec = label(t, th->body, th->accent, ":00", 0, 14);
+    w.cy_date = label(t, th->small, th->dim, "", 0, 50);
     w.cy_arc = arc(t, 404, 7, th->accent, 135, 270, 0, 0);
     w.cy_bat = label(t, th->tiny_bold ? th->tiny_bold : th->small, th->text, "", 0, 118);
     w.cy_steps = label(t, th->small, th->dim, "", 0, 152);
@@ -236,7 +236,9 @@ void watch_create(lv_obj_t *scr)
     lv_obj_set_scrollbar_mode(w.tv, LV_SCROLLBAR_MODE_OFF);
     lv_obj_add_event_cb(w.tv, on_tile, LV_EVENT_VALUE_CHANGED, NULL);
     build_faces();
+    w.last_sec = w.last_min = w.last_steps = w.last_power = -1, w.last_bat = -2; /* new labels: fill them all */
     lv_tileview_set_tile_by_index(w.tv, (uint32_t)w.face, 0, LV_ANIM_OFF);
+    watch_update();
     if (w.timer) lv_timer_delete(w.timer);
     w.timer = lv_timer_create(tick, 33, NULL);
 }
@@ -336,6 +338,7 @@ void watch_update(void)
     struct tm tm;
     gmtime_r(&now, &tm);
     int min = tm.tm_hour * 60 + tm.tm_min;
+    if (w.cy_sec && tm.tm_sec != w.last_sec) lv_label_set_text_fmt(w.cy_sec, ":%02d", tm.tm_sec), w.last_sec = tm.tm_sec;
     int steps = shell_steps();
     int bat = shell_battery_level(NULL);
     int power = shell_battery_state();
@@ -352,11 +355,10 @@ void watch_update(void)
     char s[48];
     if (w.cy_time) {
         lv_label_set_text(w.cy_time, hm);
-        lv_label_set_text_fmt(w.cy_sec, ":%02d", tm.tm_sec);
         lv_label_set_text(w.cy_date, th_label(date));
-        snprintf(s, sizeof s, "ЗАРЯД %s", charge);
+        snprintf(s, sizeof s, "Battery %s", charge);
         lv_label_set_text(w.cy_bat, th_label(s));
-        snprintf(s, sizeof s, "ШАГИ %s", num);
+        snprintf(s, sizeof s, "Steps %s", num);
         lv_label_set_text(w.cy_steps, th_label(s));
         if (bat >= 0) lv_arc_set_value(w.cy_arc, bat);
     }
@@ -367,8 +369,8 @@ void watch_update(void)
     }
     if (w.an_date) {
         lv_label_set_text(w.an_date, th_label(date));
-        lv_label_set_text_fmt(w.an_bat, "БАТ %s", charge);
-        lv_label_set_text_fmt(w.an_step, "ШАГИ %d", steps);
+        lv_label_set_text_fmt(w.an_bat, "BAT %s", charge);
+        lv_label_set_text_fmt(w.an_step, "STEPS %d", steps);
     }
     if (w.mn_time) {
         lv_label_set_text(w.mn_time, hm);
@@ -380,10 +382,12 @@ void watch_update(void)
         lv_label_set_text(w.sp_time, hm);
         lv_label_set_text(w.sp_date, th_label(date));
         lv_label_set_text_fmt(w.sp_steps, "%d", steps);
-        snprintf(s, sizeof s, "ИЗ 10K");
+        int goal = shell_steps_goal() > 0 ? shell_steps_goal() : 8000;
+        fmt_num(num, sizeof num, goal);
+        snprintf(s, sizeof s, "of %s steps", num);
         lv_label_set_text(w.sp_goal, th_label(s));
-        int pct = steps * 100 / (shell_steps_goal() > 0 ? shell_steps_goal() : 8000);
-        if (bat >= 0) lv_arc_set_value(w.sp_ring[1], pct > 100 ? 100 : pct);
+        int pct = steps * 100 / goal;
+        lv_arc_set_value(w.sp_ring[1], pct > 100 ? 100 : pct);
         lv_label_set_text(w.sp_bat, charge);
     }
     if (newmin) analog_tick();
@@ -394,6 +398,7 @@ void watch_rebuild(void)
     if (!w.tv) return;
     lv_obj_t *scr = lv_obj_get_parent(w.tv);
     if (w.timer) lv_timer_delete(w.timer), w.timer = NULL;
+    for (int i = 0; i < FACES; i++) lv_obj_delete(w.dot[i]);
     lv_obj_delete(w.tv);
     if (w.mx_buf) lv_draw_buf_destroy(w.mx_buf), w.mx_buf = NULL;
     w.tv = NULL;

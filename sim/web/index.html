@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CyberFob OS · симулятор</title>
+<title>CyberFob OS simulator</title>
 <style>
   :root {
     --bg: #101114; --panel: #191a1f; --line: #2a2c33; --btn: #24262d; --btn-hover: #2e313a;
@@ -50,72 +50,72 @@
 </style>
 </head>
 <body>
-<div id="view"><div id="hint">Мышь на экране — палец: свайп влево и вправо меняет циферблат, тап по нему открывает меню, свайп вниз в приложении — назад · тяни за корпус — наклон · колесо — зум · боковые кнопки: верхняя — меню и открыть, нижняя — назад</div></div>
+<div id="view"><div id="hint">The mouse is your finger: swipe left or right to change the face, tap it for the menu, swipe down in an app to go back · drag the case to tilt it · wheel to zoom · side buttons: top opens, bottom goes back</div></div>
 <div id="panel">
   <div>
     <div id="title">CyberFob OS</div>
     <div id="where">…</div>
     <div class="note" id="err"></div>
   </div>
-  <h2>Сейчас</h2>
+  <h2>Now</h2>
   <div class="mono" id="readout"></div>
 
-  <h2>Циферблат</h2>
+  <h2>Watch face</h2>
   <div class="grid" id="faces"></div>
-  <div class="note">Пять циферблатов, на брелоке — свайп влево и вправо.</div>
+  <div class="note">Five faces. On the watch, swipe left or right.</div>
 
-  <h2>Оформление</h2>
+  <h2>Theme</h2>
   <div class="grid two" id="themes"></div>
 
-  <h2>Датчики</h2>
+  <h2>Sensors</h2>
   <div class="row">
-    <div id="pad" title="Наклон: тяни точку"><div id="dot"></div></div>
+    <div id="pad" title="Tilt: drag the dot"><div id="dot"></div></div>
     <div class="side">
-      <button id="shake">Встряхнуть</button>
-      <button id="flip">Экраном вниз</button>
-      <button id="walk">Ходьба</button>
-      <button id="level">Ровно</button>
+      <button id="shake">Shake</button>
+      <button id="flip">Face down</button>
+      <button id="walk">Walk</button>
+      <button id="level">Level</button>
     </div>
   </div>
-  <div class="note">Точка — куда опущен край брелока. Ходьба добавляет шаги, экраном вниз гасит экран.</div>
+  <div class="note">The dot shows which edge is lower. Walking adds steps. Face down turns the screen off.</div>
 
-  <h2>Экран и звук</h2>
+  <h2>Display and sound</h2>
   <div class="grid two">
-    <label class="note" for="timeout">сон</label>
-    <select id="timeout"><option value="15">15 секунд</option><option value="30">30 секунд</option><option value="60">1 минута</option><option value="120">2 минуты</option><option value="300">5 минут</option><option value="0">никогда</option></select>
+    <label class="note" for="timeout">sleep</label>
+    <select id="timeout"><option value="15">15 seconds</option><option value="30">30 seconds</option><option value="60">1 minute</option><option value="120">2 minutes</option><option value="300">5 minutes</option><option value="0">never</option></select>
   </div>
-  <h2>Громкость</h2>
+  <h2>Volume</h2>
   <input type="range" id="vol" min="0" max="100" step="5" value="50">
-  <div class="grid two" style="margin-top:6px"><button id="mute" class="on">Звук включён</button><button id="chime">Проверить звук</button></div>
-  <div class="note" id="audio-note">Звук включится после первого клика по странице (так требует браузер).</div>
+  <div class="grid two" style="margin-top:6px"><button id="mute" class="on">Sound is on</button><button id="chime">Test the sound</button></div>
+  <div class="note" id="audio-note">The sound starts after your first click on the page. The browser needs it.</div>
 
-  <h2>Приложение</h2>
+  <h2>App</h2>
   <select id="app"></select>
   <div class="grid two" style="margin-top:6px">
-    <button id="pwr">Верхняя · меню / открыть</button>
-    <button id="boot">Нижняя · назад</button>
+    <button id="pwr">Top · menu / open</button>
+    <button id="boot">Bottom · back</button>
   </div>
 
-  <h2>iPhone (поддельный)</h2>
+  <h2>iPhone (fake)</h2>
   <div class="grid" id="phone">
-    <button data-k="L" data-a="1">Сопряжение</button>
-    <button data-k="L" data-a="2">Подключить</button>
-    <button data-k="L" data-a="0">Отключить</button>
-    <button data-k="N" data-a="0">Уведомление</button>
-    <button data-k="C" data-a="1">Звонок</button>
-    <button data-k="C" data-a="0">Положить трубку</button>
-    <button data-k="M" data-a="1">Играет трек</button>
-    <button data-k="M" data-a="0">Музыка стоп</button>
+    <button data-k="L" data-a="1">Pair</button>
+    <button data-k="L" data-a="2">Connect</button>
+    <button data-k="L" data-a="0">Disconnect</button>
+    <button data-k="N" data-a="0">Message</button>
+    <button data-k="C" data-a="1">Call</button>
+    <button data-k="C" data-a="0">Hang up</button>
+    <button data-k="M" data-a="1">Play a track</button>
+    <button data-k="M" data-a="0">Stop the music</button>
   </div>
-  <div class="mono" id="phonelog">брелок → iPhone: —</div>
-  <h2>Компьютер (поддельный)</h2>
+  <div class="mono" id="phonelog">watch → iPhone: —</div>
+  <h2>Computer (fake)</h2>
   <div class="grid" id="host">
-    <button data-k="X" data-a="1">Сопряжение</button>
-    <button data-k="X" data-a="2">Подключить</button>
-    <button data-k="X" data-a="0">Отключить</button>
+    <button data-k="X" data-a="1">Pair</button>
+    <button data-k="X" data-a="2">Connect</button>
+    <button data-k="X" data-a="0">Disconnect</button>
   </div>
-  <div class="mono" id="hostlog">брелок → компьютер: —</div>
-  <div class="note">Пульт: кнопки листают слайды, зажатая нижняя и наклон — скролл, палец на экране и поворот брелока — указка.</div>
+  <div class="mono" id="hostlog">watch → computer: —</div>
+  <div class="note">Remote: the buttons move slides. Hold the bottom one and tilt to scroll. Hold a finger on the screen and turn the watch to point.</div>
 </div>
 
 <script type="importmap">
@@ -129,19 +129,19 @@ import * as THREE from 'three';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 
 const S = 466, TEX = 476, OFF = (TEX - S) / 2;
-const FACES = ['Кибер', 'Матрица', 'Хронограф', 'Минимал', 'Спорт'];
-const THEMES = ['Тишина', 'Приборка', 'Apple', 'Диагностика', 'Ультра', 'Сланец', 'Nothing', 'Матрица'];
-const SCREENS = { watch: 'циферблат', menu: 'меню', games: 'игры', pair: 'сопряжение', call: 'звонок', banner: 'уведомление',
-  notify: 'уведомления', music: 'музыка', camera: 'камера', remote: 'пульт', qr: 'Quick QR', noise: 'шумомер',
-  timer: 'время', settings: 'система', calc: 'калькулятор', display: 'экран и звук', weather: 'погода', torch: 'фонарик', bt: 'Bluetooth', pass: 'пароли', find: 'найти iPhone',
-  block: 'блоки', snake: 'змейка', mines: 'сапёр', g2048: '2048', simon: 'Саймон', flappy: 'орбита', pong: 'пинг-понг',
-  eight: 'шар-восьмёрка', decide: 'выбор', xo: 'крестики-нолики', c4: 'четыре в ряд', duel: 'дуэль' };
-const APPS = [['settings', 'Система'], ['calc', 'Калькулятор'], ['display', 'Экран и звук'], ['weather', 'Погода'],
-  ['qr', 'Quick QR'], ['noise', 'Шумомер'], ['timer', 'Время'], ['torch', 'Фонарик'], ['notify', 'Уведомления'], ['music', 'Музыка'], ['camera', 'Камера'],
-  ['bt', 'Bluetooth'], ['remote', 'Пульт'], ['pass', 'Пароли'], ['find', 'Найти iPhone'],
-  ['games', 'Игры'], ['block', 'Блоки'], ['snake', 'Змейка'], ['mines', 'Сапёр'], ['g2048', '2048'], ['simon', 'Саймон'],
-  ['flappy', 'Орбита'], ['pong', 'Пинг-понг'], ['eight', 'Шар-восьмёрка'], ['decide', 'Выбор'], ['xo', 'Крестики-нолики'],
-  ['c4', 'Четыре в ряд'], ['duel', 'Дуэль']];
+const FACES = ['Cyberpunk', 'Matrix', 'Analog', 'Minimal', 'Sport'];
+const THEMES = ['Silence', 'Instrument', 'Apple', 'Diagnostics', 'Ultra', 'Slate', 'Nothing', 'Matrix'];
+const SCREENS = { watch: 'watch face', menu: 'menu', games: 'games', pair: 'pairing', call: 'call', banner: 'message',
+  notify: 'messages', music: 'music', camera: 'camera', remote: 'remote', qr: 'Quick QR', noise: 'noise',
+  timer: 'clock', settings: 'settings', calc: 'calculator', display: 'display', weather: 'weather', torch: 'flashlight', bt: 'Bluetooth', pass: 'passwords', find: 'find iPhone',
+  block: 'blocks', snake: 'snake', mines: 'mines', g2048: '2048', simon: 'Simon', flappy: 'orbit', pong: 'ping-pong',
+  eight: 'magic 8 ball', decide: 'yes or no', xo: 'tic-tac-toe', c4: 'four in a row', duel: 'duel' };
+const APPS = [['settings', 'Settings'], ['calc', 'Calculator'], ['display', 'Display'], ['weather', 'Weather'],
+  ['qr', 'Quick QR'], ['noise', 'Noise'], ['timer', 'Clock'], ['torch', 'Flashlight'], ['notify', 'Messages'], ['music', 'Music'], ['camera', 'Camera'],
+  ['bt', 'Bluetooth'], ['remote', 'Remote'], ['pass', 'Passwords'], ['find', 'Find iPhone'],
+  ['games', 'Games'], ['block', 'Blocks'], ['snake', 'Snake'], ['mines', 'Mines'], ['g2048', '2048'], ['simon', 'Simon'],
+  ['flappy', 'Orbit'], ['pong', 'Ping-pong'], ['eight', 'Magic 8 ball'], ['decide', 'Yes or no'], ['xo', 'Tic-tac-toe'],
+  ['c4', 'Four in a row'], ['duel', 'Duel']];
 
 const bust = '?v=' + Date.now();
 const { default: createFob } = await import('./cyberfob.js' + bust);
@@ -369,7 +369,7 @@ THEMES.forEach((name, i) => {
   themesEl.append(b);
 });
 const appSel = document.getElementById('app');
-appSel.innerHTML = '<option value="">— выбери приложение —</option>' + APPS.map(([id, n]) => `<option value="${id}">${n}</option>`).join('');
+appSel.innerHTML = '<option value="">choose an app</option>' + APPS.map(([id, n]) => `<option value="${id}">${n}</option>`).join('');
 appSel.onchange = () => { if (appSel.value) M._sim_open(appSel.value); appSel.value = ''; };
 const showPicks = () => {
   [...facesEl.children].forEach((b, k) => b.classList.toggle('on', k === M._sim_face()));
@@ -386,10 +386,10 @@ const phoneLog = document.getElementById('phonelog'), hostLog = document.getElem
 let phoneLast = '', hostLast = '';
 setInterval(() => {
   const last = M.UTF8ToString(M._sim_phone_last()), shots = M._sim_phone_shots();
-  const text = `брелок → iPhone: ${last || '—'}   снимков: ${shots}`;
+  const text = `watch → iPhone: ${last || '—'}   photos: ${shots}`;
   if (text !== phoneLast) phoneLog.textContent = phoneLast = text;
   const h = Object.fromEntries(M.UTF8ToString(M._sim_host_report()).split(' ').map(kv => kv.split('=')));
-  const htext = `брелок → компьютер: ${{ on: 'подключён', pairing: 'сопряжение', off: 'нет' }[h.host]}   дальше: ${h.nexts}   назад: ${h.prevs}   кликов: ${h.clicks}   указка: ${h.mx}, ${h.my}   скролл: ${h.scroll}   медиа: ${h.media}`;
+  const htext = `watch → computer: ${{ on: 'connected', pairing: 'pairing', off: 'none' }[h.host]}   next: ${h.nexts}   back: ${h.prevs}   clicks: ${h.clicks}   pointer: ${h.mx}, ${h.my}   scroll: ${h.scroll}   media: ${h.media}`;
   if (htext !== hostLast) hostLog.textContent = hostLast = htext;
 }, 200);
 
@@ -406,7 +406,7 @@ function startAudio() {
     for (let i = 0; i < out.length; i++) out[i] = pcm[i] / 32768;
   };
   node.connect(audioCtx.destination);
-  document.getElementById('audio-note').textContent = 'Звук идёт в динамики компьютера. На брелоке — встроенный динамик.';
+  document.getElementById('audio-note').textContent = 'The sound plays on your computer. The watch has its own speaker.';
 }
 addEventListener('pointerdown', startAudio);
 addEventListener('keydown', startAudio);
@@ -417,11 +417,11 @@ const muteBtn = document.getElementById('mute');
 const showSound = () => {
   const on = !M._sim_get_mute();
   muteBtn.classList.toggle('on', on);
-  muteBtn.textContent = on ? 'Звук включён' : 'Звук выключен';
+  muteBtn.textContent = on ? 'Sound is on' : 'Sound is off';
 };
 muteBtn.onclick = () => { M._sim_mute(!M._sim_get_mute()); showSound(); };
 document.getElementById('chime').onclick = () => { startAudio(); M._sim_play(3); };
-const SOUND_RU = ['касание', 'прокрутка', 'плитка', 'подтверждение', 'отказ', 'победа', 'проигрыш', 'будильник', 'уведомление'];
+const SOUNDS = ['tap', 'scroll', 'tile', 'done', 'error', 'win', 'lose', 'alarm', 'message'];
 
 /* ---------- main loop ---------- */
 const readout = document.getElementById('readout'), whereEl = document.getElementById('where');
@@ -475,14 +475,14 @@ function tick(now) {
     const clock = new Date(simNow() * 1000).toLocaleString('ru-RU', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
     const f = v => (v >= 0 ? ' ' : '') + v.toFixed(2);
     readout.textContent =
-      `время        ${clock}\n` +
-      `экран        ${st.display ? (st.display < 100 ? 'приглушён ' + st.display + '%' : 'горит') : 'погашен'}${st.asleep ? ' (сон)' : ''}\n` +
-      `шаги         ${st.steps} из ${st.goal}\n` +
-      `звук         ${st.muted ? 'тихо' : Math.round(st.volume * 100) + '%'}\n` +
-      `сон          ${st.timeout ? st.timeout + ' с' : 'никогда'}\n` +
-      `игра         ${st.state || '—'}\n` +
-      `акселерометр x${f(accel.x)} y${f(accel.y)} z${f(accel.z)} g\n` +
-      `кадр UI      ${wasmMs.toFixed(2)} мс (wasm)   ${fps.toFixed(0)} fps`;
+      `time         ${clock}\n` +
+      `screen       ${st.display ? (st.display < 100 ? 'dim ' + st.display + '%' : 'on') : 'off'}${st.asleep ? ' (asleep)' : ''}\n` +
+      `steps        ${st.steps} of ${st.goal}\n` +
+      `sound        ${st.muted ? 'silent' : Math.round(st.volume * 100) + '%'}\n` +
+      `sleep        ${st.timeout ? st.timeout + ' s' : 'never'}\n` +
+      `state        ${st.state || '—'}\n` +
+      `accel        x${f(accel.x)} y${f(accel.y)} z${f(accel.z)} g\n` +
+      `UI frame     ${wasmMs.toFixed(2)} ms (wasm)   ${fps.toFixed(0)} fps`;
   }
 }
 const frame = now => { tick(now); requestAnimationFrame(frame); };

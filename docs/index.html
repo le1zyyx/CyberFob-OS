@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="ru">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CyberFob OS — панель</title>
+<title>CyberFob OS panel</title>
 <style>
 :root{
   --bg:#0a0a0b; --panel:#141416; --line:#26262a; --text:#f2f2f3; --dim:#9a9aa1; --faint:#5a5a62;
@@ -96,166 +96,166 @@ code{background:#0e0e10;border:1px solid var(--line);border-radius:5px;padding:1
 <body>
 <div class="app">
   <aside class="rail">
-    <div class="brand"><h1>CyberFob</h1><span>панель</span></div>
+    <div class="brand"><h1>CyberFob</h1><span>panel</span></div>
 
     <div class="device">
-      <div class="screen"><div class="ring" id="ring"></div><div class="t" id="clock">--:--</div><div class="f" id="faceName">Кибер</div></div>
-      <div class="status"><span class="dot"></span><span id="state">Не подключён</span></div>
+      <div class="screen"><div class="ring" id="ring"></div><div class="t" id="clock">--:--</div><div class="f" id="faceName">Cyberpunk</div></div>
+      <div class="status"><span class="dot"></span><span id="state">Not connected</span></div>
       <dl class="facts">
-        <dt>Экран</dt><dd id="scr">—</dd>
-        <dt>Батарея</dt><dd id="bat">—</dd>
-        <dt>Шаги</dt><dd id="steps">—</dd>
-        <dt>Прошивка</dt><dd id="ver">—</dd>
+        <dt>Screen</dt><dd id="scr">—</dd>
+        <dt>Battery</dt><dd id="bat">—</dd>
+        <dt>Steps</dt><dd id="steps">—</dd>
+        <dt>Firmware</dt><dd id="ver">—</dd>
       </dl>
       <div class="connect">
-        <button class="main" id="usb">Подключить по кабелю</button>
-        <button id="ble">Без кабеля, по Bluetooth</button>
+        <button class="main" id="usb">Connect with a cable</button>
+        <button id="ble">No cable: use Bluetooth</button>
       </div>
     </div>
 
     <nav id="tabs">
-      <button data-tab="settings" class="on">Настройки</button>
-      <button data-tab="flash">Прошить или обновить</button>
-      <button data-tab="dev">Для разработчиков</button>
+      <button data-tab="settings" class="on">Settings</button>
+      <button data-tab="flash">Install or update</button>
+      <button data-tab="dev">For developers</button>
     </nav>
 
-    <footer>Работает в Chrome и Edge. Ничего не устанавливается: страница говорит с брелоком прямо из браузера.
-      <a href="https://github.com/le1zyyx/CyberFob-OS" target="_blank" rel="noopener">Исходный код</a></footer>
+    <footer>Works in Chrome and Edge. Nothing to install: the page talks to the watch from the browser.
+      <a href="https://github.com/le1zyyx/CyberFob-OS" target="_blank" rel="noopener">Source code</a></footer>
   </aside>
 
   <main>
     <div class="notice" id="nobrowser" hidden>
-      Этот браузер не умеет работать с брелоком. Открой страницу в <b>Google Chrome</b> или <b>Microsoft Edge</b> на компьютере.
+      This browser cannot talk to the watch. Open the page in <b>Google Chrome</b> or <b>Microsoft Edge</b> on a computer.
     </div>
 
     <section data-tab="settings">
       <div class="head"><div>
-        <h2>Настройки</h2>
-        <p id="needlink" class="muted">Подключи брелок кнопкой «Подключить по кабелю»: текущие настройки загрузятся сюда. Изменения сохраняются в самом брелоке.</p>
+        <h2>Settings</h2>
+        <p id="needlink" class="muted">Press "Connect with a cable" to load the settings from your watch. Changes are saved on the watch.</p>
       </div></div>
 
       <div class="cards">
         <div class="card">
-          <h3>Экран</h3>
-          <div><label for="face">Циферблат (свайп влево и вправо)</label>
+          <h3>Screen</h3>
+          <div><label for="face">Watch face (swipe left or right on the watch)</label>
             <select id="face">
-              <option value="0">Киберпанк, цифры</option>
-              <option value="1">Матрица, дождь</option>
-              <option value="2">Хронограф, стрелки</option>
-              <option value="3">Минимализм</option>
-              <option value="4">Спорт, кольца</option>
+              <option value="0">Cyberpunk, digits</option>
+              <option value="1">Matrix, rain</option>
+              <option value="2">Analog, hands</option>
+              <option value="3">Minimal</option>
+              <option value="4">Sport, step ring</option>
             </select></div>
-          <div><label for="theme">Оформление меню и приложений</label>
+          <div><label for="theme">Theme for the menu and apps</label>
             <select id="theme">
-              <option value="0">Тишина</option>
-              <option value="1">Приборка</option>
+              <option value="0">Silence</option>
+              <option value="1">Instrument</option>
               <option value="2">Apple</option>
-              <option value="3">Диагностика</option>
-              <option value="4">Ультра</option>
-              <option value="5">Сланец</option>
+              <option value="3">Diagnostics</option>
+              <option value="4">Ultra</option>
+              <option value="5">Slate</option>
               <option value="6">Nothing</option>
-              <option value="7">Матрица</option>
+              <option value="7">Matrix</option>
             </select></div>
-          <div><label for="power">Гасить экран, если не трогать</label>
+          <div><label for="power">Turn the screen off after</label>
             <select id="power">
-              <option value="15">через 15 секунд</option>
-              <option value="30">через 30 секунд</option>
-              <option value="60">через 1 минуту</option>
-              <option value="120">через 2 минуты</option>
-              <option value="300">через 5 минут</option>
-              <option value="0">никогда</option>
+              <option value="15">15 seconds</option>
+              <option value="30">30 seconds</option>
+              <option value="60">1 minute</option>
+              <option value="120">2 minutes</option>
+              <option value="300">5 minutes</option>
+              <option value="0">never</option>
             </select></div>
-          <div><label for="bright">Яркость</label>
+          <div><label for="bright">Brightness</label>
             <div class="range"><input type="range" id="bright" min="10" max="100" step="5" value="80"><output id="brightOut">80%</output></div></div>
-          <p class="muted">Игры и активные инструменты не дают экрану погаснуть. На циферблате брелок экономит заряд: свет гаснет, Bluetooth спит до пробуждения.</p>
+          <p class="muted">Games and some apps keep the screen on longer. When the screen is off, the watch sleeps to save the battery.</p>
         </div>
 
         <div class="card">
-          <h3>Звук</h3>
-          <div class="toggle"><div>Тихий режим<small>все отклики и будильник без звука</small></div>
-            <label class="switch"><input type="checkbox" id="mute" aria-label="Тихий режим"><span></span></label></div>
-          <div><label for="vol">Громкость откликов</label>
+          <h3>Sound</h3>
+          <div class="toggle"><div>Silent mode<small>no sounds; the alarm still rings</small></div>
+            <label class="switch"><input type="checkbox" id="mute" aria-label="Silent mode"><span></span></label></div>
+          <div><label for="vol">Volume</label>
             <div class="range"><input type="range" id="vol" min="0" max="100" step="5" value="50"><output id="volOut">50%</output></div></div>
-          <p class="muted">Отклики короткие и мягкие: тихий щелчок, два тона подтверждения, спокойная фраза будильника.</p>
+          <p class="muted">The alarm always rings at full volume.</p>
         </div>
 
         <div class="card">
-          <h3>Активность</h3>
-          <div><label for="alarm">Будильник</label>
+          <h3>Alarm and steps</h3>
+          <div><label for="alarm">Alarm</label>
             <div class="row" style="margin-top:0"><input type="time" id="alarm" value="07:30" style="max-width:150px">
-            <label class="switch"><input type="checkbox" id="alarmOn" aria-label="Будильник"><span></span></label></div></div>
-          <p class="muted">Шаги считает акселерометр. Цель фиксирована: 10 000 шагов в день. Лучший результат хранится в памяти брелока.</p>
+            <label class="switch"><input type="checkbox" id="alarmOn" aria-label="Alarm on"><span></span></label></div></div>
+          <p class="muted">The step goal is 10 000 steps a day. The watch remembers your best day.</p>
         </div>
 
         <div class="card">
-          <h3>Время и погода</h3>
-          <div class="row" style="margin-top:0"><button class="ghost" id="syncTime">Синхр. время</button><button class="ghost" id="syncWeather">Синхр. погоду</button></div>
-          <p class="muted" id="syncHint">Время выставляется по Киеву (Europe/Kyiv). Погода берётся из Open-Meteo для Киева и сохраняется в брелоке.</p>
+          <h3>Time and weather</h3>
+          <div class="row" style="margin-top:0"><button class="ghost" id="syncTime">Set the time</button><button class="ghost" id="syncWeather">Update the weather</button></div>
+          <p class="muted" id="syncHint">The time zone is Kyiv. The weather is for Kyiv, from Open-Meteo. The watch keeps it until the next update.</p>
         </div>
 
         <div class="card">
-          <h3>Уведомления с iPhone</h3>
-          <div><label for="privacy">Что видно на экране</label>
+          <h3>Messages from the iPhone</h3>
+          <div><label for="privacy">What the screen shows</label>
             <select id="privacy">
-              <option value="1">Скрыто: приложение и время, текст по нажатию</option>
-              <option value="0">Открыто: всё сразу</option>
-              <option value="2">Выключены: текст не приходит</option>
+              <option value="1">Hide: app and time, tap to read</option>
+              <option value="0">Show: everything</option>
+              <option value="2">Off: no messages</option>
             </select></div>
-          <p class="muted">Коды, пароли и банки брелок не сохраняет ни в каком режиме.</p>
-          <p class="muted"><b style="color:var(--text)">Подключить iPhone:</b> Настройки → Bluetooth → CyberFob, затем подтверди код верхней кнопкой.</p>
+          <p class="muted">The watch never keeps messages with codes, passwords or bank news.</p>
+          <p class="muted"><b style="color:var(--text)">Connect an iPhone:</b> Settings → Bluetooth → CyberFob. If the code is the same, press the top button.</p>
         </div>
 
         <div class="card wide">
-          <h3>Ссылки для QR</h3>
-          <p class="muted">До четырёх. Брелок покажет их QR-кодами в приложении QR.</p>
+          <h3>Links for QR codes</h3>
+          <p class="muted">Up to four. The Quick QR app shows them as QR codes.</p>
           <div class="links" id="links">
-            <div class="link head-row"><span></span><span>Название</span><span>Подпись</span><span>Ссылка</span></div>
+            <div class="link head-row"><span></span><span>Name</span><span>Text</span><span>Link</span></div>
           </div>
-          <div class="row"><button class="main" id="saveLinks">Сохранить ссылки</button><span class="saved" id="savedLinks">Сохранено</span></div>
+          <div class="row"><button class="main" id="saveLinks">Save links</button><span class="saved" id="savedLinks">Saved</span></div>
         </div>
       </div>
     </section>
 
     <section data-tab="flash" hidden>
       <div class="head"><div>
-        <h2>Прошить или обновить</h2>
+        <h2>Install or update</h2>
         <p id="fwinfo" class="muted"></p>
       </div></div>
       <div class="cards">
         <ol class="steps wide">
-          <li><b>Подключи кабель</b><span class="muted">USB-C, который передаёт данные, а не только зарядку.</span></li>
-          <li><b>Нажми «Прошить»</b><span class="muted">и выбери в списке <b>USB JTAG/serial</b>.</span></li>
-          <li><b>Подожди минуту</b><span class="muted">Не отключай кабель, пока полоска не дойдёт до конца.</span></li>
+          <li><b>Connect the cable</b><span class="muted">A USB-C cable for data, not only for charging.</span></li>
+          <li><b>Press "Install"</b><span class="muted">and choose <b>USB JTAG/serial</b> in the list.</span></li>
+          <li><b>Wait a minute</b><span class="muted">Keep the cable in until the bar is full.</span></li>
         </ol>
         <div class="card wide">
           <div class="flashbox">
-            <button class="main" id="flash">Прошить</button>
-            <div><div class="bar"><i id="prog"></i></div><p id="flashState" class="muted" style="margin-top:8px">Настройки, шаги, будильник и связка с iPhone при обновлении сохраняются.</p></div>
+            <button class="main" id="flash">Install</button>
+            <div><div class="bar"><i id="prog"></i></div><p id="flashState" class="muted" style="margin-top:8px">An update keeps your settings, steps, alarm and iPhone pairing.</p></div>
           </div>
-          <details class="muted"><summary>Не получается?</summary>
-            <p>Брелок не появляется в списке: попробуй другой кабель или USB-порт. На Linux один раз выполни
-              <code>sudo usermod -aG dialout $USER</code> и перезайди.</p>
-            <p>Прошивка не начинается: зажми нижнюю кнопку брелока, коротко нажми верхнюю и отпусти нижнюю. Брелок войдёт
-              в режим прошивки; снова нажми «Прошить».</p></details>
+          <details class="muted"><summary>Problems?</summary>
+            <p>The watch is not in the list: try another cable or USB port. On Linux, run this once:
+              <code>sudo usermod -aG dialout $USER</code> and log in again.</p>
+            <p>The install does not start: hold the bottom button, press the top button once, then let go of the bottom one. The watch is now
+              in install mode. Press "Install" again.</p></details>
         </div>
       </div>
     </section>
 
     <section data-tab="dev" hidden>
       <div class="head"><div>
-        <h2>Для разработчиков</h2>
-        <p class="muted">Живое состояние, быстрый переход в приложения и лог батареи.</p>
+        <h2>For developers</h2>
+        <p class="muted">Live status, quick access to apps and the battery log.</p>
       </div></div>
       <div class="cards">
         <div class="card">
-          <h3>Отладка</h3>
-          <p class="muted">Откроется в новой вкладке; кабель перейдёт к ней.</p>
-          <div class="row"><button id="openDebug">Открыть отладку</button></div>
+          <h3>Debug page</h3>
+          <p class="muted">Opens in a new tab and takes over the cable.</p>
+          <div class="row"><button id="openDebug">Open the debug page</button></div>
         </div>
         <div class="card">
-          <h3>Лог батареи</h3>
-          <p class="muted">Брелок раз в минуту пишет заряд и напряжение в память (около 17 часов). Заряди до 100%, отключи кабель, дождись разряда, подключи и скачай.</p>
-          <div class="row"><button id="batGet">Скачать CSV</button><button id="batClear">Очистить</button><span class="saved" id="batState"></span></div>
+          <h3>Battery log</h3>
+          <p class="muted">The watch saves the charge and voltage every minute, for about 17 hours. Charge to 100%, unplug, wait until it is empty, then connect and download.</p>
+          <div class="row"><button id="batGet">Download CSV</button><button id="batClear">Clear</button><span class="saved" id="batState"></span></div>
         </div>
       </div>
     </section>
@@ -265,11 +265,11 @@ code{background:#0e0e10;border:1px solid var(--line);border-radius:5px;padding:1
 <script src="firmware/firmware.js"></script>
 <script type="module">
 const $ = id => document.getElementById(id);
-const FACES = ['Кибер', 'Матрица', 'Хронограф', 'Минимал', 'Спорт'];
+const FACES = ['Cyberpunk', 'Matrix', 'Analog', 'Minimal', 'Sport'];
 if (!('serial' in navigator)) $('nobrowser').hidden = false;
 if (!('bluetooth' in navigator)) $('ble').hidden = true;
 const fw = window.CYBERFOB_FIRMWARE;
-$('fwinfo').textContent = fw ? `В панели прошивка ${fw.version} от ${fw.built}.` : 'Файл прошивки не найден (docs/firmware/firmware.js).';
+$('fwinfo').textContent = fw ? `This page has firmware ${fw.version}, built ${fw.built}.` : 'No firmware file (docs/firmware/firmware.js).';
 
 let port = null, reader = null, ble = null, bleq = Promise.resolve(), alive = 0, cfg = null, batRows = null;
 const enc = new TextEncoder();
@@ -282,7 +282,7 @@ function onLine(l) {
     alive = Date.now();
     const s = JSON.parse(l.slice(3));
     $('scr').textContent = s.scr || '—';
-    $('bat').textContent = s.bat >= 0 ? `${s.bat}%${s.ch ? ' · заряжается' : ''}` : '—';
+    $('bat').textContent = s.bat >= 0 ? `${s.bat}%${s.ch ? ', charging' : ''}` : '—';
     $('steps').textContent = `${s.steps} / 10000`;
     $('ring').style.setProperty('--p', Math.max(0, Math.min(100, s.bat)) + '%');
     $('faceName').textContent = FACES[s.face] || FACES[0];
@@ -296,7 +296,7 @@ function onLine(l) {
       }).join('\n') + '\n';
       const a = Object.assign(document.createElement('a'), {href: URL.createObjectURL(new Blob([csv], {type: 'text/csv'})), download: 'cyberfob-battery.csv'});
       a.click();
-      $('batState').textContent = `${batRows.length} строк`; $('batState').classList.add('show');
+      $('batState').textContent = `${batRows.length} rows`; $('batState').classList.add('show');
       batRows = null;
     } else batRows.push(l.slice(3));
   }
@@ -346,7 +346,7 @@ async function openPort(p) {
   if (!port.readable && !port.writable) await port.open({baudRate: 115200});
   try { await port.setSignals({dataTerminalReady: false, requestToSend: false}); } catch (e) {}
   readLoop();
-  state('По кабелю', true);
+  state('Cable', true);
   cfg = null;
   const ask = setInterval(() => { if (cfg || !port) clearInterval(ask); else send('config'); }, 1000);
   setTimeout(autoSync, 800);
@@ -377,27 +377,28 @@ async function closeAllSerialPorts() {
 function state(text, on) { $('state').textContent = text; document.body.classList.toggle('linked', on); }
 $('usb').onclick = async () => {
   try { await openPort(await navigator.serial.requestPort({filters: [{usbVendorId: 0x303a}]})); }
-  catch (e) { if (e.name !== 'NotFoundError') state('Не вышло: ' + e.message, false); }
+  catch (e) { if (e.name !== 'NotFoundError') state('That did not work: ' + e.message, false); }
 };
 async function syncTimeNow() {
   const unix = Math.floor(Date.now() / 1000);
   await send('time ' + unix);
-  $('syncHint').textContent = 'Время синхронизировано: ' + new Date().toLocaleString('ru-UA', {timeZone:'Europe/Kyiv'});
+  $('syncHint').textContent = 'The time is set: ' + new Date().toLocaleString('en-GB', {timeZone:'Europe/Kyiv'});
 }
 async function syncWeatherNow() {
   try {
-    $('syncHint').textContent = 'Обновляю погоду...';
-    const url = 'https://api.open-meteo.com/v1/forecast?latitude=50.4501&longitude=30.5234&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m&hourly=temperature_2m,weather_code&forecast_hours=13&timezone=Europe%2FKyiv';
-    const r = await fetch(url); const j = await r.json();
-    const cur = j.current || {};
-    const h = j.hourly || {}; const tt = h.temperature_2m || []; const cc = h.weather_code || [];
+    $('syncHint').textContent = 'Loading the weather...';
+    const url = 'https://api.open-meteo.com/v1/forecast?latitude=50.4501&longitude=30.5234&current=temperature_2m,weather_code,relative_humidity_2m,wind_speed_10m&hourly=temperature_2m,weather_code&forecast_hours=13&wind_speed_unit=ms&timezone=Europe%2FKyiv';
+    const r = await fetch(url); if (!r.ok) throw new Error('the weather site answered ' + r.status);
+    const j = await r.json(), cur = j.current;
+    if (!cur || typeof cur.temperature_2m !== 'number' || !(j.hourly?.temperature_2m?.length > 12)) throw new Error('the answer has no data');
+    const tt = j.hourly.temperature_2m, cc = j.hourly.weather_code;
     const picks = [1,3,6,12];
-    let parts = ['weather', Math.round(cur.temperature_2m||0), Math.round(cur.weather_code||0), Math.round(cur.relative_humidity_2m||0), Math.round(cur.wind_speed_10m||0)];
-    for (const p of picks) { parts.push(Math.round(tt[p] ?? tt[tt.length-1] ?? 0)); parts.push(Math.round(cc[p] ?? cc[cc.length-1] ?? 0)); }
+    let parts = ['weather', cur.temperature_2m, cur.weather_code, cur.relative_humidity_2m, cur.wind_speed_10m].map((v) => typeof v === 'number' ? Math.round(v) : v);
+    for (const p of picks) parts.push(Math.round(tt[p]), cc[p]);
     await send(parts.join(' '));
-    $('syncHint').textContent = `Погода обновлена: ${Math.round(cur.temperature_2m||0)}°C, Киев.`;
+    $('syncHint').textContent = `Weather updated: ${Math.round(cur.temperature_2m)}°C in Kyiv.`;
   } catch (e) {
-    $('syncHint').textContent = 'Погода не обновилась: ' + e.message;
+    $('syncHint').textContent = 'No weather: ' + e.message;
   }
 }
 $('syncTime').onclick = syncTimeNow;
@@ -421,19 +422,19 @@ $('ble').onclick = async () => {
       while ((i = acc.indexOf('\n')) >= 0) { onLine(acc.slice(0, i)); acc = acc.slice(i + 1); }
     });
     await tx.startNotifications();
-    dev.addEventListener('gattserverdisconnected', () => { ble = null; state('Bluetooth отключился', false); });
-    state('По Bluetooth', true);
+    dev.addEventListener('gattserverdisconnected', () => { ble = null; state('Bluetooth is disconnected', false); });
+    state('Bluetooth', true);
     send('config');
     setTimeout(autoSync, 400);
   } catch (e) { if (e.name !== 'NotFoundError') state('Bluetooth: ' + e.message, false); }
 };
-setInterval(() => { if ((port || ble) && Date.now() - alive > 4000 && alive) state('Брелок не отвечает, переподключи', false); }, 1000);
+setInterval(() => { if ((port || ble) && Date.now() - alive > 4000 && alive) state('The watch does not answer. Connect again', false); }, 1000);
 
 /* ---------- settings ---------- */
 for (let i = 0; i < 4; i++) $('links').insertAdjacentHTML('beforeend',
-  `<div class="link"><span class="n">${i + 1}</span><input type="text" placeholder="Telegram" maxlength="18" id="ls${i}" aria-label="Название ${i + 1}">` +
-  `<input type="text" placeholder="@ник" maxlength="46" id="lh${i}" aria-label="Подпись ${i + 1}">` +
-  `<input type="url" placeholder="https://t.me/ник" maxlength="198" id="lu${i}" aria-label="Ссылка ${i + 1}"></div>`);
+  `<div class="link"><span class="n">${i + 1}</span><input type="text" placeholder="Telegram" maxlength="18" id="ls${i}" aria-label="Name ${i + 1}">` +
+  `<input type="text" placeholder="@name" maxlength="46" id="lh${i}" aria-label="Text ${i + 1}">` +
+  `<input type="url" placeholder="https://t.me/name" maxlength="198" id="lu${i}" aria-label="Link ${i + 1}"></div>`);
 const clean = s => s.replace(/[|\n\r]/g, ' ').trim();
 $('bright').oninput = e => $('brightOut').textContent = e.target.value + '%';
 $('vol').oninput = e => $('volOut').textContent = e.target.value + '%';
@@ -449,7 +450,7 @@ function fill() {
   $('privacy').value = cfg.privacy;
   $('ver').textContent = cfg.ver || '—';
   $('faceName').textContent = FACES[cfg.face] || FACES[0];
-  $('needlink').textContent = 'Изменения сохраняются в самом брелоке сразу.';
+  $('needlink').textContent = 'Changes are saved on the watch at once.';
   $('ring').style.setProperty('--p', '0%');
 }
 const flashSaved = id => { $(id).classList.add('show'); setTimeout(() => $(id).classList.remove('show'), 1500); };
@@ -474,9 +475,9 @@ $('tabs').onclick = e => {
   document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.tab === t));
   document.querySelectorAll('section[data-tab]').forEach(s => s.hidden = s.dataset.tab !== t);
 };
-$('openDebug').onclick = async () => { await closePort(); state('Отладка открыта в новой вкладке', false); window.open('debug.html', '_blank'); };
+$('openDebug').onclick = async () => { await closePort(); state('The debug page is open in a new tab', false); window.open('debug.html', '_blank'); };
 $('batGet').onclick = () => { batRows = []; send('bat'); };
-$('batClear').onclick = () => { if (confirm('Стереть лог батареи на брелоке?')) send('bat clear'); };
+$('batClear').onclick = () => { if (confirm('Delete the battery log on the watch?')) send('bat clear'); };
 
 /* ---------- flashing (esptool-js) ---------- */
 $('flash').onclick = async () => {
@@ -485,9 +486,9 @@ $('flash').onclick = async () => {
   $('flash').disabled = true;
   let transport;
   try {
-    $('flashState').textContent = 'Готовлюсь...';
+    $('flashState').textContent = 'Getting ready...';
     const {ESPLoader, Transport} = await import('https://unpkg.com/esptool-js@0.6.1/bundle.js');
-    /* ask the board to show "Обновление" first: the screen keeps that frame while the chip is in the flasher.
+    /* ask the board to show "Updating" first: the screen keeps that frame while the chip is in the flasher.
        A factory image or an empty chip never answers: then just go on after a few seconds. */
     let p = port;
     if (!p) {
@@ -503,7 +504,7 @@ $('flash').onclick = async () => {
       if (p.readable || p.writable) await releaseSerialPort(p);
       await openPort(p);
     }
-    $('flashState').textContent = 'Связываюсь с брелоком...';
+    $('flashState').textContent = 'Connecting to the watch...';
     for (let t = 0; !cfg && t < 60; t++) await new Promise(r => setTimeout(r, 100));
     if (cfg) { try { await send('update'); } catch (e) {} await new Promise(r => setTimeout(r, 600)); }
     /* Tear down panel serial completely before esptool-js opens the port. */
@@ -521,7 +522,7 @@ $('flash').onclick = async () => {
 
     transport = new Transport(flashPort, true);
     const loader = new ESPLoader({transport, baudrate: 921600, terminal: {clean() {}, writeLine() {}, write() {}}});
-    $('flashState').textContent = 'Связываюсь с брелоком...';
+    $('flashState').textContent = 'Connecting to the watch...';
     await loader.main();
     const total = fw.parts.reduce((n, x) => n + x.data.length * 0.75, 0);
     let done = 0, last = 0;
@@ -532,7 +533,7 @@ $('flash').onclick = async () => {
         if (written < last) done += last;
         last = written;
         $('prog').style.width = Math.min(100, (done + written) / total * 100) + '%';
-        $('flashState').textContent = 'Прошиваю... не отключай кабель';
+        $('flashState').textContent = 'Installing... keep the cable in';
       },
     });
     /* esptool-js 0.6.1 'hard_reset' only lets RTS go, it never pulls it: the chip stayed in the flasher with the last
@@ -544,12 +545,12 @@ $('flash').onclick = async () => {
     await transport.disconnect();
     transport = null;
     $('prog').style.width = '100%';
-    $('flashState').textContent = 'Готово! Брелок перезагружается. Через несколько секунд нажми «Подключить по кабелю», чтобы настроить его.';
-    state('Не подключён', false);
+    $('flashState').textContent = 'Done! The watch restarts. In a few seconds, press "Connect with a cable" to change its settings.';
+    state('Not connected', false);
   } catch (e) {
     try { if (transport) await transport.disconnect(); } catch (e2) {}
     try { await closeAllSerialPorts(); } catch (e2) {}
-    $('flashState').textContent = 'Не получилось: ' + (e.message || e) + '. Загляни в «Не получается?» ниже.';
+    $('flashState').textContent = 'That did not work: ' + (e.message || e) + '. See "Problems?" below.';
   }
   $('flash').disabled = false;
 };
