@@ -13,6 +13,7 @@
 #include "esp_random.h"
 #include "esp_timer.h"
 #include "esp_pm.h"
+#include "hal/usb_serial_jtag_ll.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
@@ -23,6 +24,7 @@
 #include <sys/time.h>
 #include "board.h"
 #include "battery.h"
+#include "clock.h"
 #include "charge.h"
 #include "shell.h"
 #include "theme.h"
@@ -37,32 +39,7 @@
 static const char *TAG = "cyberfob";
 
 #define BOOT_GPIO GPIO_NUM_0
-int tz_min = 120; /* Kyiv winter default (EET), updated from real time/TZ */
 #define SAVE_EVERY_S 60
-
-static void kyiv_tz_apply(void)
-{
-    setenv("TZ", "EET-2EEST,M3.5.0/3,M10.5.0/4", 1);
-    tzset();
-}
-
-static void kyiv_tz_sync(void)
-{
-    time_t t = time(NULL);
-    if (t < 1735689600) return;
-    struct tm loc;
-    localtime_r(&t, &loc);
-    tz_min = (loc.tm_isdst > 0) ? 180 : 120; /* Europe/Kyiv: EET +2 / EEST +3 */
-}
-
-/* Until the RTC has a real date (or the iPhone/panel sets it) the clock counts from local midnight of 2025-01-01. */
-static int64_t clock_base;
-static int64_t fob_clock(void)
-{
-    int64_t t = time(NULL);
-    if (t > 1735689600) return t; /* a real date */
-    return clock_base + esp_timer_get_time() / 1000000;
-}
 
 /* the style picked in the Style app, kept across restarts */
 static int theme_saved = -1;
@@ -120,8 +97,7 @@ void settings_save(void)
     nvs_set_i16(h, "goal", (int16_t)10000);
     nvs_set_i16(h, "best", (int16_t)step_best());
     nvs_set_i32(h, "day", step_day_key());
-    int64_t t = time(NULL);
-    if (t > 1735689600) nvs_set_i64(h, "epoch", t);
+    nvs_set_i64(h, "epoch", clock_now());
     nvs_commit(h);
     nvs_close(h);
 }
@@ -157,50 +133,29 @@ static void weather_load(void)
     nvs_close(h);
 }
 
-static time_t build_epoch_kyiv(void)
-{
-    static const char *mon = "JanFebMarAprMayJunJulAugSepOctNovDec";
-    char mmm[4] = {0}; int day=1, year=2026, hh=0, mm=0, ss=0;
-    sscanf(__DATE__, "%3s %d %d", mmm, &day, &year);
-    sscanf(__TIME__, "%d:%d:%d", &hh, &mm, &ss);
-    int mi = 0; for (int i=0;i<12;i++) if (!strncmp(mmm, mon+i*3, 3)) { mi=i; break; }
-    struct tm tm = {0};
-    tm.tm_year = year - 1900; tm.tm_mon = mi; tm.tm_mday = day;
-    tm.tm_hour = hh; tm.tm_min = mm; tm.tm_sec = ss; tm.tm_isdst = -1;
-    time_t t = mktime(&tm); /* interpreted as Kyiv local because TZ is set */
-    return t;
-}
-
 void settings_set_weather(int temp,int code,int hum,int wind,const int*nt,const int*nc,int n)
 {
     tool_weather_set(temp,code,hum,wind,nt,nc,n);
     weather_save(temp,code,hum,wind,nt,nc,n);
 }
 
-void settings_set_time(int64_t ts)
+void clock_save(int64_t utc)
 {
-    if (ts < 1735689600) return;
-    struct timeval tv = {.tv_sec = (time_t)ts};
-    settimeofday(&tv, NULL);
-    kyiv_tz_sync();
     nvs_handle_t h;
-    if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) {
-        nvs_set_i64(h, "epoch", ts);
-        nvs_commit(h);
-        nvs_close(h);
-    }
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
+    if (nvs_set_i64(h, "epoch", utc) == ESP_OK) nvs_commit(h);
+    nvs_close(h);
 }
 
 static void settings_load(void)
 {
-    kyiv_tz_apply();
     nvs_handle_t h;
+    int64_t epoch = 0;
     if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
         int8_t face, privacy = phone_privacy(), alh = 7, alm = 0;
         int16_t timeout = shell_timeout(), goal = 10000, best = 0;
         uint8_t b, mute = 0, vol = 50, aon = 0;
         int32_t steps = 0, day = 0;
-        int64_t epoch = 0;
         size_t n = sizeof profile;
         if (nvs_get_u8(h, "bright", &b) == ESP_OK) bright = b < 10 ? 10 : b > 100 ? 100 : b;
         if (nvs_get_i8(h, "privacy", &privacy) == ESP_OK) phone_set_privacy(privacy);
@@ -216,24 +171,19 @@ static void settings_load(void)
         if (nvs_get_i8(h, "alh", &alh) == ESP_OK && nvs_get_i8(h, "alm", &alm) == ESP_OK) {
             if (nvs_get_u8(h, "alon", &aon) == ESP_OK) tool_alarm_set(alh, alm, aon != 0);
         }
-        if (nvs_get_i64(h, "epoch", &epoch) == ESP_OK && epoch > 1735689600) {
-            struct timeval tv = {.tv_sec = (time_t)epoch};
-            settimeofday(&tv, NULL);
-        }
+        nvs_get_i64(h, "epoch", &epoch);
         if (nvs_get_blob(h, "profile", &profile, &n) != ESP_OK || n != sizeof profile) n = 0;
         nvs_close(h);
     }
-    kyiv_tz_apply();
-    time_t nowt = time(NULL);
-    struct tm chk = {0};
-    localtime_r(&nowt, &chk);
-    if (chk.tm_year + 1900 < 2026) {
-        time_t be = build_epoch_kyiv();
-        struct timeval tv = {.tv_sec = be};
-        settimeofday(&tv, NULL);
-    }
-    kyiv_tz_sync();
+    clock_start(epoch);
     profile_on_change(profile_save);
+}
+
+static void clock_show(void)
+{
+    int64_t t = clock_now();
+    shell_clock_sure(clock_sure());
+    shell_time(t, kyiv_offset_min(t));
 }
 
 static void theme_keep(void)
@@ -273,6 +223,7 @@ static void nap(uint32_t lit_ms, uint32_t dark_ms)
     TickType_t step = pdMS_TO_TICKS(dark_ms);
     vTaskDelay(step - xTaskGetTickCount() % step);
 }
+static struct { int frames, refreshes; float refresh_sum, refresh_max, render_sum; int64_t since; } perf;
 static float refr_worst; /* the slowest refresh since the last status line, ms */
 static const char *refr_worst_on = ""; /* the screen it was on */
 
@@ -533,6 +484,13 @@ static void switch_off(void)
     pm_lit(false);
 }
 
+static volatile int64_t nap_until;
+void usb_nap(int seconds)
+{
+    nap_until = esp_timer_get_time() + seconds * 1000000LL;
+    usb_serial_jtag_ll_phy_enable_pad(false);
+}
+
 static void log_line(const char *s) { ESP_LOGI(TAG, "%.*s", (int)strcspn(s, "\n"), s); }
 
 static void sensors_task(void *arg)
@@ -541,7 +499,7 @@ static void sensors_task(void *arg)
     bool power = pmu_init(bsp_i2c_get_handle());
     if (!power) ESP_LOGW(TAG, "AXP2101 not answering: no battery level, no PWR key");
     else pmu_dump(log_line);
-    int64_t last_bat = 0, next_off = 0, usb_moved = 0, last_batlog = esp_timer_get_time();
+    int64_t last_tick = 0, last_bat = 0, next_off = 0, usb_moved = 0, last_batlog = esp_timer_get_time();
     int lit = 0, ticks = 0;
     bool ble_off = false, lit_held = true, usb_held = false, gyro = false;
     batlog_load();
@@ -564,7 +522,8 @@ static void sensors_task(void *arg)
         ui_lock();
         if (have_a) shell_imu(a[0], a[1], a[2], dt), shell_gyro(g[0], g[1], g[2], dt);
         if (mic_db() > mic_peak) mic_peak = mic_db();
-        shell_time(fob_clock(), tz_min);
+        clock_show();
+        if (now - last_tick > 1000000) last_tick = now, clock_tick();
         /* a new local day: archive yesterday and reset today's counter */
         time_t lt = (time_t)shell_local_time();
         struct tm tm;
@@ -590,8 +549,10 @@ static void sensors_task(void *arg)
         if (quiet != ble_off) ble_off = quiet, ble_quiet(quiet);
         if (lit_held != (want > 0)) lit_held = want > 0, pm_lit(lit_held);
         if (want != panel_want) panel_want = want, panel_kick();
-        if (bat.usb != usb_held) {
-            usb_held = bat.usb;
+        bool on_usb = bat.usb && now > nap_until;
+        if (nap_until && now > nap_until) nap_until = 0, usb_serial_jtag_ll_phy_enable_pad(true);
+        if (on_usb != usb_held) {
+            usb_held = on_usb;
             if (usb_held) esp_pm_lock_acquire(usb_awake);
             else esp_pm_lock_release(usb_awake);
         }
@@ -849,7 +810,7 @@ static void panel_task(void *arg)
         xSemaphoreTake(te_sem, pdMS_TO_TICKS(25)); /* go on regardless if TE ever stops */
         int64_t t1 = esp_timer_get_time();
         lv_area_t r = box;
-        frames_sent++;
+        frames_sent++, perf.frames++;
         rows_out(r.y1, r.y2, frame + r.y1 * LCD_W);
         int64_t t2 = esp_timer_get_time();
         lv_display_flush_ready(disp_flushing);
@@ -867,27 +828,31 @@ static void flush_wait(lv_display_t *d)
     xSemaphoreTake(flushed, pdMS_TO_TICKS(200)); /* given by the panel task right after flush_ready */
 }
 
-#define MENU_DEMO 0 /* 1: a pretend finger scrolls the menu after boot, to time it (bring-up bench) */
+/* a pretend finger over USB, to time the same swipes before and after a change (tools/bench.py) */
+static volatile struct { int x, y; bool on, down; } fake;
+void touch_fake(int x, int y, bool down) { fake.x = x, fake.y = y, fake.down = down, fake.on = true; }
+
+void perf_dump(void (*out)(const char *)) /* since the last call */
+{
+    char b[160];
+    ui_lock();
+    float s = (esp_timer_get_time() - perf.since) / 1e6f;
+    int n = perf.refreshes ? perf.refreshes : 1;
+    snprintf(b, sizeof b, "@F %s fps=%.1f refresh=%.1f worst=%.0f render=%.1f internal=%u\n", shell_where(), perf.frames / s,
+             perf.refresh_sum / n, perf.refresh_max, perf.render_sum / n, (unsigned)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
+    perf = (typeof(perf)){.since = esp_timer_get_time()};
+    ui_unlock();
+    out(b);
+}
+
 static void touch_read(lv_indev_t *indev, lv_indev_data_t *data)
 {
     (void)indev;
-#if MENU_DEMO
-    int64_t ms = esp_timer_get_time() / 1000;
-    if (ms > 9000) {
-        int ph = ms % 1200; /* drag up 300 ms, lift, drag down 300 ms, lift */
-        bool down = ph < 300 || (ph >= 600 && ph < 900);
-        int t = ph % 600;
-        data->point.x = 233;
-        data->point.y = ph < 600 ? 380 - t * 260 / 300 : 120 + t * 260 / 300;
-        data->state = down ? LV_INDEV_STATE_PRESSED : LV_INDEV_STATE_RELEASED;
-        if (down) power_touch();
-        return;
-    }
-#endif
     esp_lcd_touch_point_data_t p;
     uint8_t n = 0;
     esp_lcd_touch_read_data(lcd_touch);
     esp_lcd_touch_get_data(lcd_touch, &p, &n, 1);
+    if (fake.on) p.x = fake.x, p.y = fake.y, n = fake.down, fake.on = fake.down;
     static bool swallow;
     if (n) {
         if (!power_display_on()) { power_wake(); swallow = true; }
@@ -985,6 +950,10 @@ static void refr_cb(lv_event_t *e)
         float ms = (esp_timer_get_time() - refr_start) / 1000.0f;
         refr_ms += (ms - refr_ms) * 0.1f;
         if (ms > refr_worst) refr_worst = ms, refr_worst_on = shell_where();
+        if (render_start > refr_start) {
+            perf.refreshes++, perf.refresh_sum += ms, perf.render_sum += (esp_timer_get_time() - render_start) / 1000.0f;
+            if (ms > perf.refresh_max) perf.refresh_max = ms;
+        }
     }
 }
 
@@ -1002,7 +971,6 @@ void app_main(void)
     pm_keep_pins(); /* after the drivers set them up */
     i2c_scan(bsp_i2c_get_handle());
 
-    clock_base = 1735689600LL - (int64_t)tz_min * 60; /* local midnight of 2025-01-01, until the phone sets real time */
     ui_lock();
     lv_rand_set_seed(esp_random());
     theme_load(); /* before the UI is built in it */
@@ -1017,7 +985,7 @@ void app_main(void)
     tools_on_brightness(settings_bright);
     tools_on_alarm_save(settings_save);
     tools_on_settings_save(settings_save);
-    shell_time(fob_clock(), tz_min);
+    clock_show();
     ui_unlock();
     xTaskCreatePinnedToCore(lvgl_task, "lvgl", 8192, NULL, 6, NULL, 0); /* core 0 */
 

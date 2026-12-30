@@ -29,7 +29,6 @@
 #include <sys/time.h>
 #include <time.h>
 
-void settings_set_time(int64_t ts);
 void settings_set_weather(int temp,int code,int hum,int wind,const int*nt,const int*nc,int n);
 
 static QueueHandle_t ble_lines; /* commands from the BLE link, run here rather than in the BLE host task */
@@ -69,10 +68,10 @@ static void status(void)
     static char b[640];
     snprintf(b, sizeof b,
              "@S {\"scr\":\"%s\",\"face\":%d,\"theme\":%d,\"steps\":%d,\"goal\":%d,\"best\":%d,\"bat\":%d,\"ch\":%d,"
-             "\"db\":%.0f,\"timeout\":%d,\"muted\":%d,\"vol\":%.2f,\"alarm\":[%d,%d,%d],\"state\":\"%s\",\"t\":%lld}\n",
+             "\"db\":%.0f,\"timeout\":%d,\"muted\":%d,\"vol\":%.2f,\"alarm\":[%d,%d,%d],\"state\":\"%s\",\"t\":%lld,\"sure\":%d}\n",
              shell_where(), shell_face(), theme_index(), step_count(), step_goal(), step_best(), bat, ch,
              mic_on() ? mic_db() : -1, shell_timeout(), shell_muted(), sound_level(), ah, am, aon,
-             shell_state_text(), (long long)time(NULL));
+             shell_state_text(), (long long)clock_now(), clock_sure());
     put(b);
 }
 
@@ -136,10 +135,13 @@ static void command(char *line)
     if (!strcmp(c, "pmu")) { pmu_dump(put); return; } /* the charger: its settings and what it does */
     if (!strcmp(c, "bat")) { if (n > 1 && !strcmp(arg[1], "clear")) batlog_clear(); batlog_dump(put); return; }
     if (!strcmp(c, "time") && n > 1) {
-        int64_t ts = atoll(arg[1]);
-        settings_set_time(ts);
+        if (n < 3 || !clock_sure()) clock_set((int64_t)(atof(arg[1]) * 1000), CLOCK_PANEL); /* "auto": only if we do not know it */
         config(); return;
     }
+    if (!strcmp(c, "clock")) { clock_dump(put); return; }
+    if (!strcmp(c, "perf")) { perf_dump(put); return; }
+    if (!strcmp(c, "touch")) { touch_fake(a1, a2, n > 2); return; }
+    if (!strcmp(c, "nap") && n > 1) { usb_nap(a1); return; }
     if (!strcmp(c, "weather") && n > 4) {
         int temp = a1, code = a2, hum = n > 3 ? atoi(arg[3]) : 0, wind = n > 4 ? atoi(arg[4]) : 0;
         int nt[4] = {0}, nc[4] = {0}; int hn = 0;

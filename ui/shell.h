@@ -6,6 +6,8 @@
 
 void shell_create(void);
 void shell_time(int64_t unix_s, int tz_min);            /* wall clock */
+void shell_clock_sure(bool sure);                        /* false: the faces warn that the time may be wrong */
+bool shell_clock_is_sure(void);
 void shell_imu(float ax, float ay, float az, float dt); /* accelerometer in g, device axes */
 void shell_gyro(float gx, float gy, float gz, float dt); /* gyroscope in deg/s, the same axes */
 void shell_button(int id);                              /* top = menu / open, bottom = back */

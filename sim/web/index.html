@@ -472,7 +472,7 @@ function tick(now) {
     const st = JSON.parse(M.UTF8ToString(M._sim_status()));
     whereEl.textContent = `${SCREENS[st.screen] || st.screen}  ·  ${FACES[st.face]}  ·  ${THEMES[st.theme]}`;
     showSound();
-    const clock = new Date(simNow() * 1000).toLocaleString('ru-RU', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
+    const clock = new Date(simNow() * 1000).toLocaleString('en-GB', { weekday: 'short', hour: '2-digit', minute: '2-digit' });
     const f = v => (v >= 0 ? ' ' : '') + v.toFixed(2);
     readout.textContent =
       `time         ${clock}\n` +

@@ -82,6 +82,15 @@ lv_draw_buf_t *shell_icon(int icon)
     icons_build();
     return sh.sprites[icon];
 }
+static bool clock_ok = true;
+void shell_clock_sure(bool sure)
+{
+    if (sure == clock_ok) return;
+    clock_ok = sure;
+    watch_refresh();
+}
+bool shell_clock_is_sure(void) { return clock_ok; }
+
 int64_t shell_local_time(void) { return sh.now + (int64_t)sh.tz * 60; }
 
 static struct { int pct, state; } bat = {-1, BAT_NORMAL};

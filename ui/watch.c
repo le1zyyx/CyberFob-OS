@@ -330,6 +330,8 @@ static void tick(lv_timer_t *t)
     watch_update();
 }
 
+void watch_refresh(void) { w.last_min = -1; watch_update(); }
+
 void watch_update(void)
 {
     if (!w.tv) return;
@@ -350,7 +352,8 @@ void watch_update(void)
     else snprintf(charge, sizeof charge, "%d%%%s", bat, power != BAT_NORMAL ? " " LV_SYMBOL_CHARGE : "");
     char hm[8], date[40], num[24];
     snprintf(hm, sizeof hm, "%02d:%02d", tm.tm_hour, tm.tm_min);
-    snprintf(date, sizeof date, "%s %d %s", WD[tm.tm_wday], tm.tm_mday, MON[tm.tm_mon]);
+    if (!shell_clock_is_sure()) snprintf(date, sizeof date, "Time may be wrong");
+    else snprintf(date, sizeof date, "%s %d %s", WD[tm.tm_wday], tm.tm_mday, MON[tm.tm_mon]);
     fmt_num(num, sizeof num, steps);
     char s[48];
     if (w.cy_time) {

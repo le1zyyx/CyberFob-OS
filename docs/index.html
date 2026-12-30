@@ -190,7 +190,7 @@ code{background:#0e0e10;border:1px solid var(--line);border-radius:5px;padding:1
         <div class="card">
           <h3>Time and weather</h3>
           <div class="row" style="margin-top:0"><button class="ghost" id="syncTime">Set the time</button><button class="ghost" id="syncWeather">Update the weather</button></div>
-          <p class="muted" id="syncHint">The time zone is Kyiv. The weather is for Kyiv, from Open-Meteo. The watch keeps it until the next update.</p>
+          <p class="muted" id="syncHint">The watch takes the time from the iPhone, and shows Kyiv time. The button copies the time of this computer. The weather is for Kyiv, from Open-Meteo.</p>
         </div>
 
         <div class="card">
@@ -286,7 +286,7 @@ function onLine(l) {
     $('steps').textContent = `${s.steps} / 10000`;
     $('ring').style.setProperty('--p', Math.max(0, Math.min(100, s.bat)) + '%');
     $('faceName').textContent = FACES[s.face] || FACES[0];
-    if (s.t) $('clock').textContent = new Date(s.t * 1000).toLocaleTimeString('ru-RU', {hour: '2-digit', minute: '2-digit'});
+    if (s.t) $('clock').textContent = new Date(s.t * 1000).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Kyiv'});
   } else if (l.startsWith('@C ')) { cfg = JSON.parse(l.slice(3)); fill(); }
   else if (l.startsWith('@B ') && batRows) {
     if (l === '@B end') {
@@ -380,8 +380,7 @@ $('usb').onclick = async () => {
   catch (e) { if (e.name !== 'NotFoundError') state('That did not work: ' + e.message, false); }
 };
 async function syncTimeNow() {
-  const unix = Math.floor(Date.now() / 1000);
-  await send('time ' + unix);
+  await send('time ' + (Date.now() / 1000).toFixed(3));
   $('syncHint').textContent = 'The time is set: ' + new Date().toLocaleString('en-GB', {timeZone:'Europe/Kyiv'});
 }
 async function syncWeatherNow() {
@@ -404,7 +403,7 @@ async function syncWeatherNow() {
 $('syncTime').onclick = syncTimeNow;
 $('syncWeather').onclick = syncWeatherNow;
 async function autoSync() {
-  try { await syncTimeNow(); } catch(e) {}
+  try { await send('time ' + (Date.now() / 1000).toFixed(3) + ' auto'); } catch(e) {} /* used only if the watch lost its time */
   try { await syncWeatherNow(); } catch(e) {}
 }
 

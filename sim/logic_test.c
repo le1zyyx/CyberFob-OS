@@ -1,12 +1,15 @@
 /* Headless checks of the pure logic: the pedometer, the generator, the battery and lift-to-wake. The screens are covered by sim/check.py. */
 #include "battery.h"
+#include "clock.h"
 #include "imu.h"
 #include "rng.h"
 #include "step.h"
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 static bool has(const char *s, const char *set)
 {
@@ -69,8 +72,51 @@ static void lift(void)
     }
 }
 
+/* our Kyiv rules against the time zone database of this computer: every hour to 2037, and the seconds around each change */
+static void kyiv(void)
+{
+    setenv("TZ", "Europe/Kyiv", 1), tzset();
+    struct tm tm;
+    time_t t = 1767225600; /* 2026-01-01 */
+    localtime_r(&t, &tm);
+    assert(tm.tm_gmtoff == 7200); /* the database knows Kyiv */
+    int changes = 0;
+    for (int was = 120; t < 2114380800; t += 3600) { /* 2037-01-01 */
+        localtime_r(&t, &tm);
+        assert(tm.tm_gmtoff == kyiv_offset_min(t) * 60);
+        if (kyiv_offset_min(t) != was) {
+            was = kyiv_offset_min(t), changes++;
+            time_t before = t - 1;
+            localtime_r(&before, &tm);
+            assert(tm.tm_gmtoff == kyiv_offset_min(before) * 60 && kyiv_offset_min(before) != was);
+        }
+    }
+    assert(changes == 22);
+}
+
+static void phone_clock(void)
+{
+    /* 2026-12-30 19:39:02.5 in Kyiv, winter time */
+    const uint8_t w[10] = {2026 & 255, 2026 >> 8, 12, 30, 19, 39, 2, 3, 128, 0}, wz[2] = {8, 0};
+    int64_t utc = clock_from_civil(2026, 12, 30, 17, 39, 2) * 1000 + 500;
+    assert(utc == 1798652342500);
+    assert(clock_from_cts(w, 10, wz, 2) == utc);
+    assert(clock_from_cts(w, 10, NULL, 0) == utc); /* no zone from the phone: Kyiv */
+    const uint8_t s[10] = {2027 & 255, 2027 >> 8, 7, 1, 12, 0, 0, 4, 0, 0}, sz[2] = {8, 4}, la[2] = {(uint8_t)-32, 4};
+    assert(clock_from_cts(s, 10, sz, 2) == clock_from_civil(2027, 7, 1, 9, 0, 0) * 1000);
+    assert(clock_from_cts(s, 10, NULL, 0) == clock_from_civil(2027, 7, 1, 9, 0, 0) * 1000);
+    assert(clock_from_cts(s, 10, la, 2) == clock_from_civil(2027, 7, 1, 19, 0, 0) * 1000); /* a phone abroad: UTC is still right */
+    const uint8_t twice[2] = {12, 4};
+    assert(clock_from_cts(s, 10, twice, 2) == clock_from_civil(2027, 7, 1, 9, 0, 0) * 1000);
+    const uint8_t bad[10] = {0, 0, 0, 0, 0, 0, 0, 0, 0, 0}, unknown[2] = {(uint8_t)-128, 255};
+    assert(clock_from_cts(bad, 10, wz, 2) == -1 && clock_from_cts(w, 5, wz, 2) == -1);
+    assert(clock_from_cts(w, 10, unknown, 2) == utc);
+}
+
 int main(void)
 {
+    kyiv();
+    phone_clock();
     battery();
     lift();
     step_init(0, 8000);

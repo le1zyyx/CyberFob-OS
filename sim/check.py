@@ -307,6 +307,7 @@ for t in range(8):
     good = [clean(f"theme {t} {a}", f"0:H{t} 0.1:V50 0.2:o{a}") for a in APPS]
     good += [clean(f"theme {t} {a} with a link", f"0:H{t} 0:L2 0:X2 0.2:o{a}") for a in ("remote", "camera", "music", "bt")]
     good += [clean(f"theme {t} face {f}", f"0:H{t} 0.1:f{f}") for f in range(5)]
+    good += [clean(f"theme {t} face {f}, time not sure", f"0:H{t} 0.1:f{f} 0.2:t0") for f in range(5)]
     good += [clean(f"theme {t} calculator {s}", f"0:H{t} " + keys(s), 0.8 + 0.2 * len(s)) for s in ("7-9=", "7/0=", "9%")]
     good += [clean(f"theme {t} weather with data", f"0:H{t} 0:w-12 0.2:oweather"),
              clean(f"theme {t} stopwatch", f"0:H{t} 0.2:otimer 0.5:d233,82 0.55:u 0.8:P 1.2:P", 1.7),
@@ -321,6 +322,11 @@ check("calculator: C leaves the screen as new", digest(fresh) == digest(used))
 _, _, state, _ = run(keys("7-9").replace("0.2:ocalc", "0:ocalc") + " 1.4:d125,185 1.5:u 1.7:d125,243 1.8:u", 2.2, "calc_c7")
 check("calculator: digits work after C", "calc 7" in state, state)
 
+for f in (0, 2, 3, 4):
+    a, _, _, _ = run(f"0:f{f} 0.5:t0", 2, f"sure0{f}")
+    b, _, _, _ = run(f"0:f{f}", 2, f"sure1{f}")
+    c, _, _, _ = run(f"0:f{f} 0.5:t0 1:t1", 2, f"sure2{f}")
+    check(f"watchface {f}: warns after a power-off, until the first sync", digest(a) != digest(b) == digest(c))
 for f in (0, 2, 3, 4):
     a, _, _, _ = run(f"0:f{f} 0:H3", 4, f"theme_first{f}")
     b, _, _, _ = run(f"0:f{f} 1:H3", 4, f"theme_later{f}")

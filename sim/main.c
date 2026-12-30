@@ -17,6 +17,7 @@
                   T<hours>       jump the wall clock (the run starts at 2026-10-10 12:00 UTC)
                   H<n>           theme 0..7
                   w<temp>        weather data from the web panel
+                  t<0|1>         the time is sure or not
                   r<seed>        the random numbers of the games
                   Y              next menu style
                   Z              "Updating" on top
@@ -204,6 +205,7 @@ static void run_event(const char *ev)
     else if (ev[0] == 'H') shell_set_theme(atoi(ev + 1));
     else if (ev[0] == 'L' || ev[0] == 'N' || ev[0] == 'C' || ev[0] == 'M') fake_phone(ev[0], atoi(ev + 1));
     else if (ev[0] == 'T') clock_jump += atof(ev + 1) * 3600;
+    else if (ev[0] == 't') shell_clock_sure(ev[1] != '0');
     else if (ev[0] == 'r') lv_rand_set_seed((uint32_t)atoi(ev + 1));
     else if (ev[0] == 'w') tool_weather_set(atoi(ev + 1), 3, 60, 4, (int[]){-3, -1, 2, 14}, (int[]){0, 3, 61, 71}, 4);
     else if (ev[0] == 'a' && sscanf(ev + 1, "%f,%f,%f", &acc[0], &acc[1], &acc[2]) == 3) {}

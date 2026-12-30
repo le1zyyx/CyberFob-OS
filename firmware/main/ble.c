@@ -13,6 +13,7 @@
    neither notifications nor music is a computer too, and a computer once seen is known by its address.
    Everything the UI sees goes through phone.h, like the simulator's fake phone. */
 #include "board.h"
+#include "clock.h"
 #include "esp_log.h"
 #include "esp_timer.h"
 #include "esp_random.h"
@@ -258,24 +259,48 @@ static void command(int cmd, uint32_t uid)
 }
 
 /* ---------- CTS: the clock ---------- */
-static int cts_tz = -10000;
-static int on_read(uint16_t conn, const struct ble_gatt_error *err, struct ble_gatt_attr *attr, void *arg)
+#define CTS_AGAIN_MS (30 * 60 * 1000)
+static uint8_t cts_zone[2];
+static int cts_zone_n;
+static int64_t cts_asked;
+static struct ble_npl_callout cts_timer; /* a long connection asks again now and then */
+
+static int on_cts_time(uint16_t conn, const struct ble_gatt_error *err, struct ble_gatt_attr *attr, void *arg)
 {
     uint8_t v[10] = {0};
     uint16_t n = 0;
+    int64_t wait_ms = (esp_timer_get_time() - cts_asked) / 1000;
     if (!err->status && attr) ble_hs_mbuf_to_flat(attr->om, v, sizeof v, &n);
-    if (!err->status && arg == &b.lt && n >= 2) cts_tz = ((int8_t)v[0] + v[1]) * 15; /* zone and DST, in 15 min units */
-    if (!err->status && arg == &b.ct && n >= 7) {
-        struct tm t = {.tm_year = (v[0] | v[1] << 8) - 1900, .tm_mon = v[2] - 1, .tm_mday = v[3], .tm_hour = v[4], .tm_min = v[5], .tm_sec = v[6]};
-        int zone = cts_tz > -10000 ? cts_tz : tz_min;
-        time_t ts = mktime(&t) - zone * 60; /* the phone tells local time; the system keeps UTC */
-        extern void settings_set_time(int64_t ts);
-        settings_set_time((int64_t)ts);
-        ESP_LOGI(TAG, "time from the iPhone: %04d-%02d-%02d %02d:%02d, UTC%+d min", t.tm_year + 1900, t.tm_mon + 1, t.tm_mday, t.tm_hour, t.tm_min, zone);
-    }
-    if (err->status != BLE_HS_EDONE) step();
+    int64_t ms = clock_from_cts(v, n, cts_zone, cts_zone_n);
+    if (ms < 0) ESP_LOGW(TAG, "no time from the iPhone (status %d, %d bytes)", err->status, n);
+    else clock_set(ms + wait_ms / 2, CLOCK_PHONE); /* the answer spent about half of the wait on its way */
+    ble_npl_callout_reset(&cts_timer, ble_npl_time_ms_to_ticks32(CTS_AGAIN_MS));
+    step();
     return 0;
 }
+
+static bool cts_read_time(void)
+{
+    cts_asked = esp_timer_get_time();
+    return !ble_gattc_read(b.conn, b.ct, on_cts_time, NULL);
+}
+
+static int on_cts_zone(uint16_t conn, const struct ble_gatt_error *err, struct ble_gatt_attr *attr, void *arg)
+{
+    uint16_t n = 0;
+    if (!err->status && attr) ble_hs_mbuf_to_flat(attr->om, cts_zone, sizeof cts_zone, &n);
+    cts_zone_n = n;
+    if (!cts_read_time()) step();
+    return 0;
+}
+
+static bool cts_sync(void)
+{
+    cts_zone_n = 0;
+    if (!b.ct) return false;
+    return b.lt ? !ble_gattc_read(b.conn, b.lt, on_cts_zone, NULL) : cts_read_time();
+}
+static void cts_again(struct ble_npl_event *ev) { (void)ev; if (b.connected && b.ready) cts_sync(); }
 
 /* ---------- who we have met: computers and phones, by identity address, kept in NVS ---------- */
 #define HOSTS_MAX 4
@@ -373,32 +398,33 @@ static void step(void)
     for (;;) {
         bool started = false;
         switch (b.step++) {
-        case 0: started = find_svc(&ANCS.u); break;
-        case 1: ancs_end = b.svc_end, started = find_chrs(); break;
-        case 2: started = find_svc(&AMS.u); break;
-        case 3: ams_end = b.svc_end, started = find_chrs(); break;
-        case 4: started = find_svc(&CTS.u); break;
-        case 5: started = find_chrs(); break;
+        case 0: started = find_svc(&CTS.u); break; /* the clock first: it is what people look at */
+        case 1: started = find_chrs(); break;
+        case 2: started = cts_sync(); break;
+        case 3: started = find_cccd(b.ct, b.svc_end); break; /* it tells when its clock or zone changes */
+        case 4: started = subscribe(); break;
+        case 5: started = find_svc(&ANCS.u); break;
+        case 6: ancs_end = b.svc_end, started = find_chrs(); break;
+        case 7: started = find_svc(&AMS.u); break;
+        case 8: ams_end = b.svc_end, started = find_chrs(); break;
         /* Data Source before Notification Source, as Apple asks: no reply may be missed */
-        case 6: started = find_cccd(b.ds, ancs_end); break;
-        case 7: started = subscribe(); break;
-        case 8: started = find_cccd(b.ns, ancs_end); break;
-        case 9: started = subscribe(); break;
-        case 10: started = find_cccd(b.eu, ams_end); break;
-        case 11: started = subscribe(); break;
-        case 12: { /* the player's state and volume */
+        case 9: started = find_cccd(b.ds, ancs_end); break;
+        case 10: started = subscribe(); break;
+        case 11: started = find_cccd(b.ns, ancs_end); break;
+        case 12: started = subscribe(); break;
+        case 13: started = find_cccd(b.eu, ams_end); break;
+        case 14: started = subscribe(); break;
+        case 15: { /* the player's state and volume */
             static const uint8_t player[] = {0, 1, 2};
             started = b.eu && !ble_gattc_write_flat(b.conn, b.eu, player, sizeof player, on_written, NULL);
             break;
         }
-        case 13: { /* the track's artist, title and duration */
+        case 16: { /* the track's artist, title and duration */
             static const uint8_t track[] = {2, 0, 2, 3};
             started = b.eu && !ble_gattc_write_flat(b.conn, b.eu, track, sizeof track, on_written, NULL);
             break;
         }
-        case 14: started = b.lt && !ble_gattc_read(b.conn, b.lt, on_read, &b.lt); break;
-        case 15: started = b.ct && !ble_gattc_read(b.conn, b.ct, on_read, &b.ct); break;
-        case 16:
+        case 17:
             if (!b.ns && !b.eu && !b.ct && b.retries++ < 3) { /* nothing at all: the phone was not ready to be asked yet */
                 ESP_LOGW(TAG, "no services found, looking again in 2 s");
                 ble_npl_callout_reset(&again, ble_npl_time_ms_to_ticks32(2000));
@@ -876,6 +902,7 @@ static int gap_event(struct ble_gap_event *e, void *arg)
         if (h == b.ns) ancs_source(d, n);
         else if (h == b.ds) ancs_data(d, n);
         else if (h == b.eu) ams_update(d, n);
+        else if (h == b.ct && b.ready) cts_sync();
         break;
     }
     }
@@ -1002,6 +1029,7 @@ void ble_start(void)
     uuid(&DBG_RX, "50495044-4247-4B45-5950-455400000002");
     uuid(&DBG_TX, "50495044-4247-4B45-5950-455400000003");
     if (nimble_port_init() != ESP_OK) { ESP_LOGE(TAG, "NimBLE did not start"); return; }
+    ble_npl_callout_init(&cts_timer, nimble_port_get_dflt_eventq(), cts_again, NULL);
     ble_npl_callout_init(&again, nimble_port_get_dflt_eventq(), look_again, NULL);
     ble_npl_callout_init(&claim, nimble_port_get_dflt_eventq(), claim_phone, NULL);
     ble_hs_cfg.sync_cb = on_sync;
