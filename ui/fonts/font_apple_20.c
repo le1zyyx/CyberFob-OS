@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 20 px
  * Bpp: 4
- * Opts: --no-compress --no-prefilter --bpp 4 --size 20 --font /private/tmp/claude-501/-Users-davidnivikov-Documents-work-KeyPet/f956d04f-d645-437d-b781-90b4e8855616/scratchpad/fonts/onest-latin-500.woff -r 0x20-0x7E,0xB0,0xAB,0xBB,0x2014,0x2026 --font /private/tmp/claude-501/-Users-davidnivikov-Documents-work-KeyPet/f956d04f-d645-437d-b781-90b4e8855616/scratchpad/fonts/onest-cyrillic-500.woff -r 0x401,0x410-0x44F,0x451 --font third_party/lvgl/scripts/built_in_font/FontAwesome5-Solid+Brands+Regular.woff -r 0xf04b,0xf04c,0xf021,0xf067,0xf068,0xf0f3,0xf001,0xf030,0xf0e7,0xf00c,0xf00d,0xf004,0xf2db --format lvgl --lv-include lvgl.h --lv-font-name font_apple_20 -o ui/fonts/font_apple_20.c
+ * Opts: --no-compress --no-prefilter --bpp 4 --size 20 --font assets/fonts/onest-latin-500.woff -r 0x20-0x7E,0xB0,0xAB,0xBB,0x2014,0x2026 --font assets/fonts/onest-cyrillic-500.woff -r 0x401,0x410-0x44F,0x451 --font third_party/lvgl/scripts/built_in_font/FontAwesome5-Solid+Brands+Regular.woff -r 0xf04b,0xf04c,0xf021,0xf067,0xf068,0xf0f3,0xf001,0xf030,0xf0e7,0xf00c,0xf00d,0xf004,0xf2db --format lvgl --lv-include lvgl.h --lv-font-name font_apple_20 -o ui/fonts/font_apple_20.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE

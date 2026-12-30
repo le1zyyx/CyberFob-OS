@@ -36,8 +36,6 @@ void shell_set_volume(float v);
 float shell_volume(void);
 void shell_state(const char *fmt, ...); /* what a game is doing, for the headless suite */
 const char *shell_state_text(void);
-int shell_platform(void);              /* 0 PC, 1 Mac: the macro pad's shortcuts */
-void shell_set_platform(int mac);
 
 enum { FOB_BTN_PWR, FOB_BTN_BOOT }; /* the top and bottom side buttons */
 

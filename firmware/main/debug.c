@@ -86,8 +86,6 @@ static void config(void) /* @C: everything the settings page shows */
                      esp_app_get_description()->version, settings_brightness(), theme_index(), phone_privacy(),
                      shell_timeout(), shell_muted(), sound_level(), shell_face(), step_goal(), step_count(), step_best(),
                      ah, am, aon);
-    const char *names[3] = {profile.first, profile.last, profile.org}, *keys[3] = {"first", "last", "org"};
-    for (int i = 0; i < 3; i++) json_str(t, sizeof t, names[i]), n += snprintf(b + n, sizeof b - n, ",\"%s\":%s", keys[i], t);
     n += snprintf(b + n, sizeof b - n, ",\"links\":[");
     for (int i = 0; i < PROFILE_LINKS; i++) {
         const profile_link_t *l = &profile.link[i];
@@ -110,20 +108,16 @@ static void field(char *dst, size_t n, char **s) /* the next "|"-separated field
 
 static void command(char *line)
 {
-    /* the profile, with spaces in it: name first|last|org, link i service|handle|url (an empty url clears it) */
-    if (!strncmp(line, "name ", 5) || !strncmp(line, "link ", 5)) {
+    /* a Quick QR link, with spaces in it: link i service|handle|url (an empty url clears it) */
+    if (!strncmp(line, "link ", 5)) {
         char *s = line + 5;
         ui_lock();
-        if (line[0] == 'n') {
-            field(profile.first, sizeof profile.first, &s), field(profile.last, sizeof profile.last, &s), field(profile.org, sizeof profile.org, &s);
-        } else {
-            int i = atoi(s);
-            char *sp = strchr(s, ' ');
-            if (i >= 0 && i < PROFILE_LINKS) {
-                profile_link_t *l = &profile.link[i];
-                s = sp ? sp + 1 : s + strlen(s);
-                field(l->service, sizeof l->service, &s), field(l->handle, sizeof l->handle, &s), field(l->url, sizeof l->url, &s);
-            }
+        int i = atoi(s);
+        char *sp = strchr(s, ' ');
+        if (i >= 0 && i < PROFILE_LINKS) {
+            profile_link_t *l = &profile.link[i];
+            s = sp ? sp + 1 : s + strlen(s);
+            field(l->service, sizeof l->service, &s), field(l->handle, sizeof l->handle, &s), field(l->url, sizeof l->url, &s);
         }
         profile_changed();
         ui_unlock();

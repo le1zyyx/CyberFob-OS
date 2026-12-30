@@ -58,10 +58,9 @@ enum { HOST_NEXT, HOST_PREV, /* the page keys: the next slide, the one before */
        HOST_DOWN, HOST_UP,     /* the left button held (a drag: windows, files, a selection) and let go */
        HOST_SCROLL,            /* dy wheel notches, > 0: the page goes down */
        HOST_PLAY_PAUSE, HOST_TRACK_NEXT, HOST_TRACK_PREV, HOST_VOL_UP, HOST_VOL_DOWN, /* media keys */
-       HOST_COMBO,             /* dx: HID modifier bits, dy: HID usage: a keyboard shortcut (macro pad) */
+       HOST_COMBO,             /* dx: HID modifier bits, dy: HID usage: a keyboard shortcut */
        HOST_TYPE };            /* not used by the firmware yet; reserved for typed text */
 void phone_host(int state, uint32_t code);                 /* host -> UI: a computer came (HOST_PAIRING: the code), or went */
-int phone_host_state(void);
 void phone_on_host(void (*cb)(int what, int dx, int dy));  /* UI -> host */
 void phone_host_send(int what, int dx, int dy);            /* an app asks the computer to do something */
 bool phone_host_on(void);                                  /* a computer is connected and ready */

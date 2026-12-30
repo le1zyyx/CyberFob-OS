@@ -32,7 +32,6 @@
 #include "extra.h"
 
 static const char *TAG = "cyberfob";
-#define NVS_NS "cyberfob"
 
 #define BOOT_GPIO GPIO_NUM_0
 int tz_min = 120; /* Kyiv winter default (EET), updated from real time/TZ */
@@ -355,10 +354,10 @@ static void pmu_battery(void)
 }
 
 /* ---------- the battery log: a row a minute in flash, to measure what a charge lasts ----------
-   Charge him full, unplug, let him run down, plug in and read it with "bat" (the panel saves it as CSV). A ring of
-   16-byte rows behind the mood history in the "storage" partition: ~17 h, kept across restarts; the uptime starts
+   Charge it full, unplug, let it run down, plug in and read it with "bat" (the panel saves it as CSV). A ring of
+   16-byte rows in the "storage" partition: ~17 h, kept across restarts; the uptime starts
    again at 0 on every boot, so each run is easy to tell apart. */
-#define BATLOG_AT (64 * 1024) /* the mood history (debug.c) has the first 24 KB */
+#define BATLOG_AT (64 * 1024) /* kept where older versions wrote it */
 #define BATLOG_SECTORS 4
 #define BATLOG_SLOTS (BATLOG_SECTORS * 4096 / 16)
 typedef struct { uint32_t seq, up_s; uint16_t mv; uint8_t pct, flags, lit, tag[3]; } batrow_t; /* flags: 1 charging, 2 USB, 4 eco */

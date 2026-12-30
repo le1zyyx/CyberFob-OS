@@ -2,11 +2,8 @@
 #include "doodle.h"
 #include <string.h>
 
-/* until someone sets their own: an obvious placeholder, and a code that leads to the project */
+/* until someone sets their own: a code that leads to the project */
 profile_t profile = {
-    .first = "Твоё",
-    .last = "Имя",
-    .org = "CyberFob",
     .link = {{"GitHub", "CyberFob-OS", "https://github.com/le1zyyx/CyberFob-OS"}},
 };
 int profile_rev = 1;

@@ -1112,7 +1112,6 @@ static struct {
 } rm;
 
 void phone_on_host(void (*cb)(int, int, int)) { ph.host_cb = cb; }
-int phone_host_state(void) { return ph.host; }
 
 void phone_host(int state, uint32_t code)
 {

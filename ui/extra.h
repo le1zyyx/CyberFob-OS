@@ -3,33 +3,16 @@
 #include "lvgl.h"
 
 void tools_init(void);
-void tool_jiggler_open(lv_obj_t *scr);
-void tool_jiggler_close(void);
-void tool_macro_open(lv_obj_t *scr);
-void tool_macro_close(void);
-void tool_wheel_open(lv_obj_t *scr);
-void tool_wheel_close(void);
 void tool_pass_open(lv_obj_t *scr);
 void tool_pass_close(void);
-void tool_steps_open(lv_obj_t *scr);
-void tool_steps_close(void);
-void tool_compass_open(lv_obj_t *scr);
-void tool_compass_close(void);
 void tool_alarm_open(lv_obj_t *scr);
 void tool_alarm_close(void);
 void tool_find_open(lv_obj_t *scr);
 void tool_find_close(void);
 void tool_calc_open(lv_obj_t *scr);
 void tool_calc_close(void);
-void tool_level_open(lv_obj_t *scr);
-void tool_level_close(void);
 void tool_settings_open(lv_obj_t *scr);
 void tool_settings_close(void);
-void tool_level_imu(float ax, float ay, float az, float dt);
-void tool_bright_open(lv_obj_t *scr);
-void tool_bright_close(void);
-void tool_volume_open(lv_obj_t *scr);
-void tool_volume_close(void);
 void tool_display_open(lv_obj_t *scr);
 void tool_display_close(void);
 void tool_weather_open(lv_obj_t *scr);
@@ -43,7 +26,6 @@ void tools_on_alarm_save(void (*cb)(void));
 void tools_on_settings_save(void (*cb)(void));
 void tools_on_brightness(void (*cb)(int pct));
 void tool_settings_brightness(int pct);
-int tool_settings_brightness_get(void);
 
 void g_block_open(lv_obj_t *scr);
 void g_block_close(void);

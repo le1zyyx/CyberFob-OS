@@ -132,15 +132,13 @@ const S = 466, TEX = 476, OFF = (TEX - S) / 2;
 const FACES = ['Кибер', 'Матрица', 'Хронограф', 'Минимал', 'Спорт'];
 const THEMES = ['Тишина', 'Приборка', 'Apple', 'Диагностика', 'Ультра', 'Сланец', 'Nothing', 'Матрица'];
 const SCREENS = { watch: 'циферблат', menu: 'меню', games: 'игры', pair: 'сопряжение', call: 'звонок', banner: 'уведомление',
-  style: 'стиль', notify: 'уведомления', music: 'музыка', camera: 'камера', remote: 'пульт', qr: 'Quick QR', noise: 'шумомер',
-  badge: 'бейдж', timer: 'таймер', stopwatch: 'секундомер', torch: 'фонарик', bt: 'Bluetooth', jiggler: 'анти-AFK',
-  macro: 'макросы', wheel: 'колесо', pass: 'пароли', steps: 'шаги', compass: 'компас', alarm: 'будильник', find: 'найти iPhone',
+  notify: 'уведомления', music: 'музыка', camera: 'камера', remote: 'пульт', qr: 'Quick QR', noise: 'шумомер',
+  timer: 'время', settings: 'система', calc: 'калькулятор', display: 'экран и звук', weather: 'погода', torch: 'фонарик', bt: 'Bluetooth', pass: 'пароли', find: 'найти iPhone',
   block: 'блоки', snake: 'змейка', mines: 'сапёр', g2048: '2048', simon: 'Саймон', flappy: 'орбита', pong: 'пинг-понг',
   eight: 'шар-восьмёрка', decide: 'выбор', xo: 'крестики-нолики', c4: 'четыре в ряд', duel: 'дуэль' };
-const APPS = [['qr', 'Quick QR'], ['noise', 'Шумомер'], ['badge', 'Бейдж'], ['timer', 'Таймер'], ['stopwatch', 'Секундомер'],
-  ['torch', 'Фонарик'], ['style', 'Стиль'], ['notify', 'Уведомления'], ['music', 'Музыка'], ['camera', 'Камера'],
-  ['bt', 'Bluetooth'], ['remote', 'Пульт'], ['jiggler', 'Анти-AFK'], ['macro', 'Макросы'], ['wheel', 'Колесо'],
-  ['pass', 'Пароли'], ['steps', 'Шаги'], ['compass', 'Компас'], ['alarm', 'Будильник'], ['find', 'Найти iPhone'],
+const APPS = [['settings', 'Система'], ['calc', 'Калькулятор'], ['display', 'Экран и звук'], ['weather', 'Погода'],
+  ['qr', 'Quick QR'], ['noise', 'Шумомер'], ['timer', 'Время'], ['torch', 'Фонарик'], ['notify', 'Уведомления'], ['music', 'Музыка'], ['camera', 'Камера'],
+  ['bt', 'Bluetooth'], ['remote', 'Пульт'], ['pass', 'Пароли'], ['find', 'Найти iPhone'],
   ['games', 'Игры'], ['block', 'Блоки'], ['snake', 'Змейка'], ['mines', 'Сапёр'], ['g2048', '2048'], ['simon', 'Саймон'],
   ['flappy', 'Орбита'], ['pong', 'Пинг-понг'], ['eight', 'Шар-восьмёрка'], ['decide', 'Выбор'], ['xo', 'Крестики-нолики'],
   ['c4', 'Четыре в ряд'], ['duel', 'Дуэль']];

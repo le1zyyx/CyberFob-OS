@@ -301,7 +301,7 @@ static bool addr_add(uint16_t conn, ble_addr_t *list, int *n, const char *key) /
     list[0] = d.peer_id_addr;
     if (*n < HOSTS_MAX) (*n)++;
     nvs_handle_t h;
-    if (nvs_open("keypet", NVS_READWRITE, &h) != ESP_OK) return true;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return true;
     if (nvs_set_blob(h, key, list, sizeof list[0] * (size_t)*n) == ESP_OK) nvs_commit(h);
     nvs_close(h);
     return true;
@@ -490,7 +490,7 @@ static int hid_access(uint16_t conn, uint16_t attr, struct ble_gatt_access_ctxt 
     case 0x2908: return read_flat(ctxt, rid ? host_ref[rid - 1] : ref, 2);   /* report reference: id, input */
     case 0x2A4E: return read_flat(ctxt, &protocol, 1);                        /* protocol mode: report */
     case 0x2A50: return read_flat(ctxt, pnp, 7);                              /* PnP id */
-    case 0x2A29: return read_flat(ctxt, "KeyPet", 6);                         /* manufacturer */
+    case 0x2A29: return read_flat(ctxt, "CyberFob", 8);                         /* manufacturer */
     case 0x2A19: {                                                            /* battery level */
         int pct = shell_battery_level(NULL);
         uint8_t v = pct < 0 ? 100 : (uint8_t)pct;
@@ -565,7 +565,7 @@ static void hosts_load(void)
 {
     nvs_handle_t h;
     size_t n = sizeof hosts;
-    if (nvs_open("keypet", NVS_READONLY, &h) != ESP_OK) return;
+    if (nvs_open(NVS_NS, NVS_READONLY, &h) != ESP_OK) return;
     if (nvs_get_blob(h, "hosts", hosts, &n) == ESP_OK) hosts_n = (int)(n / sizeof hosts[0]);
     n = sizeof phones;
     if (nvs_get_blob(h, "phones", phones, &n) == ESP_OK) phones_n = (int)(n / sizeof phones[0]);
@@ -653,7 +653,7 @@ static void host_cmd(int what, int dx, int dy) /* from the UI: the remote, the m
     case HOST_TRACK_PREV: press_media(0xB6); break;
     case HOST_VOL_UP: press_media(0xE9); break;
     case HOST_VOL_DOWN: press_media(0xEA); break;
-    case HOST_COMBO: press_combo((uint8_t)dx, (uint8_t)dy); break; /* the macro pad */
+    case HOST_COMBO: press_combo((uint8_t)dx, (uint8_t)dy); break;
     }
 }
 
@@ -922,7 +922,7 @@ static void bt_act(int what)
     ble_store_clear();
     hosts_n = phones_n = 0;
     nvs_handle_t h;
-    if (nvs_open("keypet", NVS_READWRITE, &h) == ESP_OK) nvs_erase_key(h, "hosts"), nvs_erase_key(h, "phones"), nvs_commit(h), nvs_close(h);
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) == ESP_OK) nvs_erase_key(h, "hosts"), nvs_erase_key(h, "phones"), nvs_commit(h), nvs_close(h);
     ESP_LOGI(TAG, "forgot every bonded device");
 }
 
@@ -946,7 +946,7 @@ static void advertise(void)
     static const uint8_t adv[] = {2, 0x01, 0x06,          /* flags: general discoverable, LE only */
                                   3, 0x03, 0x12, 0x18,    /* services: HID */
                                   3, 0x19, 0xC1, 0x03,    /* appearance: keyboard */
-                                  4, 0x09, 'P', 'i', 'p'}; /* name */
+                                  9, 0x09, 'C', 'y', 'b', 'e', 'r', 'F', 'o', 'b'}; /* name */
     uint8_t rsp[18] = {17, 0x15};
     memcpy(rsp + 2, ANCS.value, 16);
     ble_gap_adv_set_data(adv, sizeof adv);
@@ -965,7 +965,7 @@ static void gatt_layout_check(void)
 {
     nvs_handle_t h;
     uint8_t v = 0;
-    if (nvs_open("keypet", NVS_READWRITE, &h) != ESP_OK) return;
+    if (nvs_open(NVS_NS, NVS_READWRITE, &h) != ESP_OK) return;
     nvs_get_u8(h, "gatt", &v);
     if (v != GATT_LAYOUT) {
         ble_svc_gatt_changed(0x0001, 0xFFFF);

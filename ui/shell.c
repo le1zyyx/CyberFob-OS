@@ -598,6 +598,7 @@ static void app_touch(lv_event_t *e)
 
 static void app_gesture(lv_event_t *e)
 {
+    (void)e;
     power_touch();
     if (sh.open < 0) return;
     if (apps[sh.open].vertical) return;
@@ -910,9 +911,6 @@ void shell_state(const char *fmt, ...)
 }
 const char *shell_state_text(void) { return state_text; }
 
-static int platform; /* 0 PC, 1 Mac */
-int shell_platform(void) { return platform; }
-void shell_set_platform(int mac) { platform = mac != 0; }
 
 int shell_steps(void) { return step_count(); }
 int shell_steps_goal(void) { return step_goal(); }

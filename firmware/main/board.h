@@ -2,6 +2,8 @@
 #pragma once
 #include <stdbool.h>
 
+#define NVS_NS "cyberfob" /* everything we keep across restarts */
+
 void ui_lock(void);   /* LVGL is not thread-safe: every touch of the UI from another task goes inside */
 void ui_unlock(void);
 extern int tz_min;    /* local time zone, minutes east of UTC; the iPhone sets it */

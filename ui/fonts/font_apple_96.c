@@ -1,7 +1,7 @@
 /*******************************************************************************
  * Size: 96 px
  * Bpp: 4
- * Opts: --no-compress --no-prefilter --bpp 4 --size 96 --font /private/tmp/claude-501/-Users-davidnivikov-Documents-work-KeyPet/f956d04f-d645-437d-b781-90b4e8855616/scratchpad/fonts/onest-latin-700.woff -r 0x25,0x2E,0x30-0x3A --format lvgl --lv-include lvgl.h --lv-font-name font_apple_96 -o ui/fonts/font_apple_96.c
+ * Opts: --no-compress --no-prefilter --bpp 4 --size 96 --font assets/fonts/onest-latin-700.woff -r 0x25,0x2E,0x30-0x3A --format lvgl --lv-include lvgl.h --lv-font-name font_apple_96 -o ui/fonts/font_apple_96.c
  ******************************************************************************/
 
 #ifdef LV_LVGL_H_INCLUDE_SIMPLE

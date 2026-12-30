@@ -183,11 +183,6 @@ static bool timer_button(int id)
     return true;
 }
 
-static void timer_drag(lv_event_t *e)
-{
-    (void)e; /* replaced by explicit +/- controls */
-}
-
 static void timer_open_term(lv_obj_t *scr)
 {
     tm_.head = th_header(scr, "", 92);
@@ -618,16 +613,6 @@ static void clock_pick(lv_event_t *e)
     clock_show();
 }
 
-static void clock_back_pick(lv_event_t *e)
-{
-    (void)e;
-    if (clock_app.mode == 1) timer_close();
-    else if (clock_app.mode == 2) sw_close();
-    else if (clock_app.mode == 3) tool_alarm_close();
-    clock_app.mode = 0;
-    clock_show();
-}
-
 static void clock_show(void)
 {
     lv_obj_t *scr = clock_app.scr;
@@ -693,118 +678,6 @@ static bool clock_button(int id)
         return false;
     }
     return false;
-}
-
-/* ================= badge: the name, big; a tap or the top button changes the layout ================= */
-
-#ifdef CYBERFOB_AITU /* the owner's own build: the AITU mark (not part of the public firmware) */
-extern const lv_image_dsc_t aitu_mark_420, aitu_mark_118; /* drawn at these sizes from the vector: tools/aitu.py */
-#endif
-#define BADGE_FIRST profile.first /* set in the panel */
-#define BADGE_LAST profile.last
-
-static struct { lv_obj_t *box; int look; } bd; /* the look stays while the badge is closed */
-
-/* the AITU rings are round about the dot at (137, 120) of the 240 px mask: that dot goes to (cx, cy) */
-static void badge_mark(int size, int cx, int cy, uint32_t color)
-{
-#ifndef CYBERFOB_AITU
-    /* the mark: an open ring, the gap filled by a dot */
-    lv_obj_t *a = lv_arc_create(bd.box);
-    lv_obj_set_size(a, size, size);
-    lv_obj_set_pos(a, cx - size / 2, cy - size / 2);
-    lv_arc_set_bg_angles(a, 0, 360);
-    lv_arc_set_angles(a, 34, 326);
-    lv_obj_set_style_arc_width(a, size / 9, LV_PART_MAIN);
-    lv_obj_set_style_arc_width(a, size / 9, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_color(a, lv_color_hex(color), LV_PART_INDICATOR);
-    lv_obj_set_style_arc_opa(a, LV_OPA_TRANSP, LV_PART_MAIN);
-    lv_obj_set_style_bg_opa(a, LV_OPA_TRANSP, 0);
-    lv_obj_set_style_opa(a, LV_OPA_TRANSP, LV_PART_KNOB);
-    lv_obj_remove_flag(a, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_t *d = th_box(bd.box, cx + size * 42 / 100 - size / 18, cy - size / 18, size / 9, size / 9, LV_RADIUS_CIRCLE, color);
-    lv_obj_add_flag(d, LV_OBJ_FLAG_IGNORE_LAYOUT);
-#else
-    /* each size has its own mask made from the logo's vector: a scaled raster goes soft */
-    const lv_image_dsc_t *src = size == 118 ? &aitu_mark_118 : &aitu_mark_420;
-    int w = (int)src->header.w;
-    lv_obj_t *m = lv_image_create(bd.box);
-    lv_image_set_src(m, src);
-    lv_obj_set_style_image_recolor(m, lv_color_hex(color), 0);
-    lv_obj_set_style_image_recolor_opa(m, LV_OPA_COVER, 0);
-    lv_obj_set_pos(m, cx - 137 * w / 240, cy - 120 * w / 240);
-    if (w != size) lv_image_set_pivot(m, 137 * w / 240, 120 * w / 240), lv_image_set_scale(m, (uint32_t)(256 * size / w));
-#endif
-}
-
-static void badge_line(const char *text, const lv_font_t *font, uint32_t color, int y, int space)
-{
-    lv_obj_set_style_text_letter_space(th_text_at(bd.box, font, color, text, -1, y), space, 0);
-}
-
-static void badge_build(void)
-{
-    lv_obj_clean(bd.box);
-    const lv_font_t *big = th->big ? th->big : th->body;
-    if (bd.look == 0) { /* the name alone, on a dial */
-        if (TH_TERMINAL) {
-            static th_cell_t ring[72];
-            th_ring(ring, 72, 214, 5);
-            for (int i = 0; i < 72; i += 6) ring[i].color = th->mute;
-            th_cells(bd.box, ring, 72);
-        } else {
-            lv_obj_t *sc = lv_scale_create(bd.box);
-            lv_obj_set_size(sc, 444, 444);
-            lv_obj_center(sc);
-            lv_scale_set_mode(sc, LV_SCALE_MODE_ROUND_INNER);
-            lv_scale_set_angle_range(sc, 360);
-            lv_scale_set_rotation(sc, 270);
-            lv_scale_set_total_tick_count(sc, 61);
-            lv_scale_set_major_tick_every(sc, 5);
-            lv_scale_set_label_show(sc, false);
-            lv_obj_set_style_arc_width(sc, 0, 0);
-            lv_obj_set_style_length(sc, 7, LV_PART_ITEMS);
-            lv_obj_set_style_line_width(sc, 2, LV_PART_ITEMS);
-            lv_obj_set_style_line_color(sc, lv_color_hex(th->faint), LV_PART_ITEMS);
-            lv_obj_set_style_length(sc, 14, LV_PART_INDICATOR);
-            lv_obj_set_style_line_width(sc, 2, LV_PART_INDICATOR);
-            lv_obj_set_style_line_color(sc, lv_color_hex(th->dim), LV_PART_INDICATOR);
-        }
-        badge_line(BADGE_FIRST, big, th->text, 152, 2);
-        badge_line(BADGE_LAST, big, th->text, 224, 2);
-        th_box(bd.box, SCR / 2 - 40, 310, 80, 4, 0, th->accent);
-        if (profile.org[0]) badge_line(profile.org, th->tiny_bold, th->dim, 336, 6);
-    } else if (bd.look == 1) { /* the mark small on top, the name under it */
-        badge_mark(118, SCR / 2, 112, th->text);
-        badge_line(BADGE_FIRST, big, th->text, 204, 1);
-        badge_line(BADGE_LAST, big, th->text, 266, 1);
-        th_box(bd.box, SCR / 2 - 80, 350, 160, 2, 0, th->faint);
-        if (profile.org[0]) badge_line(profile.org, th->tiny_bold, th->accent, 366, 6);
-    } else { /* the mark faint behind the name */
-        badge_mark(420, SCR / 2, SCR / 2, th->faint);
-        badge_line(BADGE_FIRST, big, th->text, 164, 2);
-        badge_line(BADGE_LAST, big, th->text, 236, 2);
-        th_box(bd.box, SCR / 2 - 20, 320, 40, 4, 0, th->accent);
-    }
-}
-
-static void badge_next(void) { bd.look = (bd.look + 1) % 3, badge_build(); }
-static void badge_tap(lv_event_t *e) { (void)e; badge_next(); }
-
-static bool badge_button(int id)
-{
-    if (id != FOB_BTN_PWR) return false;
-    badge_next();
-    return true;
-}
-
-static void badge_open(lv_obj_t *scr)
-{
-    bd.box = th_box(scr, 0, 0, SCR, SCR, 0, 0);
-    lv_obj_set_style_bg_opa(bd.box, LV_OPA_TRANSP, 0);
-    lv_obj_add_flag(scr, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(scr, badge_tap, LV_EVENT_CLICKED, NULL);
-    badge_build();
 }
 
 /* ================= noise: a sound level meter for the studio, the colour says how quiet it is ================= */
@@ -911,92 +784,6 @@ static void nz_open(lv_obj_t *scr)
     nz_update(NULL);
 }
 
-/* ================= style: pick a theme ================= */
-
-static void style_apply(void *i) { shell_set_theme((int)(intptr_t)i); }
-static void style_pick(lv_event_t *e) { lv_async_call(style_apply, lv_event_get_user_data(e)); } /* after this screen is gone */
-
-/* the themes on offer (some are hidden for now), in order */
-static struct { int focus, n, ids[TH_COUNT]; lv_obj_t *rows[TH_COUNT], *labels[TH_COUNT], *cursors[TH_COUNT]; th_cell_t swatch[TH_COUNT * 3]; } st;
-
-static void style_list(void)
-{
-    st.n = 0;
-    for (int i = 0; i < TH_COUNT; i++)
-        if (!themes[i].hidden) st.ids[st.n++] = i;
-}
-
-static void style_show(void) /* terminal: the focus is the inverted row, [X] the theme in use */
-{
-    for (int k = 0; k < st.n; k++) {
-        int i = st.ids[k];
-        bool f = i == st.focus;
-        char t[48];
-        snprintf(t, sizeof t, "[%s] %s", i == theme_index() ? "X" : " ", themes[i].name);
-        lv_label_set_text(st.labels[k], th_label(t));
-        lv_obj_set_style_text_color(st.labels[k], lv_color_hex(f ? th->bg : th->dim), 0);
-        lv_obj_set_style_bg_opa(st.rows[k], f ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
-        lv_obj_set_flag(st.cursors[k], LV_OBJ_FLAG_HIDDEN, !f);
-    }
-}
-
-static void style_row(lv_event_t *e) /* tap moves the focus; tap the focused row to apply it */
-{
-    int i = (int)(intptr_t)lv_event_get_user_data(e);
-    if (i == st.focus) lv_async_call(style_apply, (void *)(intptr_t)i);
-    else st.focus = i, style_show();
-}
-
-static bool style_button(int id)
-{
-    if (!TH_TERMINAL || id != FOB_BTN_PWR) return false;
-    lv_async_call(style_apply, (void *)(intptr_t)st.focus);
-    return true;
-}
-
-static void style_open_term(lv_obj_t *scr)
-{
-    th_header(scr, "cyberfob // стиль", 40);
-    st.focus = theme_index();
-    style_list();
-    for (int k = 0; k < st.n; k++) {
-        int i = st.ids[k], y = 96 + k * 36;
-        lv_obj_t *r = st.rows[k] = th_box(scr, 92, y, 282, 32, 0, th->text);
-        lv_obj_add_flag(r, LV_OBJ_FLAG_CLICKABLE);
-        lv_obj_add_event_cb(r, style_row, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-        lv_obj_set_flex_flow(r, LV_FLEX_FLOW_ROW);
-        lv_obj_set_flex_align(r, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-        lv_obj_set_style_pad_left(r, 16, 0);
-        lv_obj_set_style_pad_column(r, 6, 0);
-        st.labels[k] = th_text(r, th->tiny, th->dim, "");
-        st.cursors[k] = th_cursor(r, 10, 14, th->bg);
-        /* the theme's own background and accent, framed */
-        st.swatch[k * 3] = (th_cell_t){384, (int16_t)(y + 3), 24, 26, th->mute};
-        st.swatch[k * 3 + 1] = (th_cell_t){386, (int16_t)(y + 5), 9, 22, themes[i].bg};
-        st.swatch[k * 3 + 2] = (th_cell_t){397, (int16_t)(y + 5), 9, 22, themes[i].accent};
-    }
-    th_cells(scr, st.swatch, st.n * 3);
-    th_text_at(scr, th->tiny, th->mute, "меняются обои и меню", -1, 331);
-    th_footer(scr, TH_UP " применить   " TH_DOWN " назад", 396);
-    style_show();
-}
-
-static void style_open(lv_obj_t *scr)
-{
-    if (TH_TERMINAL) { style_open_term(scr); return; }
-    lv_obj_t *title = th_text(scr, th->body, th->text, "Стиль");
-    lv_obj_align(title, LV_ALIGN_TOP_MID, 0, 50);
-    style_list();
-    for (int k = 0; k < st.n; k++) {
-        int i = st.ids[k];
-        lv_obj_t *b = th_button(scr, themes[i].name, i == theme_index(), style_pick);
-        lv_obj_remove_event_cb(b, style_pick);
-        lv_obj_add_event_cb(b, style_pick, LV_EVENT_CLICKED, (void *)(intptr_t)i);
-        lv_obj_set_width(b, 190);
-        lv_obj_align(b, LV_ALIGN_TOP_MID, (k % 2 ? 100 : -100), 108 + (k / 2) * 64);
-    }
-}
-
 /* ================= games: a list of its own in the menu ================= */
 
 static void games_go(void *id) { shell_open(id); }
@@ -1095,7 +882,7 @@ static int xo_pick(void)
         int v = xo_search(&t, 0, 4);
         if (v > best) best = v, pick = moves[i];
     }
-    if (lv_rand(0, 99) < 20) pick = moves[lv_rand(0, (uint32_t)n - 1)]; /* he is a pet, not a computer: sometimes he slips */
+    if (lv_rand(0, 99) < 20) pick = moves[lv_rand(0, (uint32_t)n - 1)]; /* it slips sometimes, so it can be beaten */
     return pick;
 }
 

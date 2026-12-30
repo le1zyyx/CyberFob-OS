@@ -12,12 +12,6 @@ set(UI ../ui/imu.c ../ui/doodle.c ../ui/shell.c ../ui/apps.c ../ui/tools.c ../ui
        ../ui/sound.c ../ui/step.c ../ui/rng.c ../ui/power.c ../ui/profile.c ../ui/theme.c ../ui/phone.c
        ../ui/mic.c ${THEME_FONTS})
 
-# the owner's own extras, kept out of the public repo (private/ is gitignored): the AITU mark on the badge
-if(EXISTS ${CMAKE_CURRENT_SOURCE_DIR}/../private/aitu_mark.c)
-    list(APPEND UI ../private/aitu_mark.c)
-    add_compile_definitions(CYBERFOB_AITU)
-endif()
-
 if(EMSCRIPTEN)
     # emcmake cmake -S sim -B build-web && cmake --build build-web  ->  sim/web/cyberfob.js + cyberfob.wasm
     set(APP cyberfob)

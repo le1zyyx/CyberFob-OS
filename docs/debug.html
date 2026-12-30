@@ -114,10 +114,10 @@ pre{background:#0e0e10;border:1px solid var(--line);border-radius:8px;padding:10
 const $ = id => document.getElementById(id);
 const FACES = ['Кибер', 'Матрица', 'Хронограф', 'Минимал', 'Спорт'];
 const THEMES = ['Тишина', 'Приборка', 'Apple', 'Диагностика', 'Ультра', 'Сланец', 'Nothing', 'Матрица'];
-const APPS = [['qr','Quick QR'],['noise','Шумомер'],['badge','Бейдж'],['timer','Таймер'],['stopwatch','Секундомер'],['torch','Фонарик'],
-  ['style','Стиль'],['notify','Уведомления'],['music','Музыка'],['camera','Камера'],['bt','Bluetooth'],['remote','Пульт'],
-  ['jiggler','Анти-AFK'],['macro','Макросы'],['wheel','Колесо'],['pass','Пароли'],['steps','Шаги'],['compass','Компас'],
-  ['alarm','Будильник'],['find','Найти iPhone'],['games','Игры'],['block','Блоки'],['snake','Змейка'],['mines','Сапёр'],
+const APPS = [['settings','Система'],['calc','Калькулятор'],['display','Экран и звук'],['weather','Погода'],
+  ['qr','Quick QR'],['noise','Шумомер'],['timer','Время'],['torch','Фонарик'],
+  ['notify','Уведомления'],['music','Музыка'],['camera','Камера'],['bt','Bluetooth'],['remote','Пульт'],
+  ['pass','Пароли'],['find','Найти iPhone'],['games','Игры'],['block','Блоки'],['snake','Змейка'],['mines','Сапёр'],
   ['g2048','2048'],['simon','Саймон'],['flappy','Орбита'],['pong','Пинг-понг'],['eight','Шар'],['decide','Выбор'],
   ['xo','Крестики-нолики'],['c4','Четыре в ряд'],['duel','Дуэль']];
 for (const [id, name] of APPS) $('apps').insertAdjacentHTML('beforeend', `<button data-app="${id}">${name}</button>`);
