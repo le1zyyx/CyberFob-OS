@@ -47,15 +47,28 @@ Facts from the device log (2026-12-30, 892 one-minute rows, old firmware):
 - [x] All UI and web panel text in simple English
 - [x] Tests that catch each of these
 
+## Exact time (1.3.1)
+Facts: the 1.75C has no clock chip. The ESP32's own counter keeps the time over restarts; a full power-off loses it.
+- [x] Time goes on over a restart: within 15 ms of network time after 4 restarts
+- [x] 15 minutes asleep: 6 ms off
+- [x] Kyiv time zone, every hour of 2026-2036 checked against the system's time zone data
+- [x] After a power-off the faces say "Time may be wrong" until the first sync
+- [ ] Sync from the iPhone on every connect: written, not seen working yet (needs a paired iPhone near)
+- [ ] A full night: drift from the `clock` log in the morning
+- [ ] Network time: Phase 8, through the same `clock_set()`
+
 ## Phase 3: Smoothness
-Facts (1.3.0): watchface render 45 ms, 8 fps; worst refresh when an app opens 100-180 ms.
-- [ ] Measure first: fps, render, TE wait, worst frame (serial log). Old firmware: menu render 53 ms, worst refresh 98-110 ms
-- [ ] Buffers: render while the previous frame is sent
-- [ ] Partial redraws; cheaper screen transitions
-- [ ] Use the second core
-- [ ] Touch: interrupt driven, react on press, pressed states
-- [ ] No flash writes or slow I2C while the UI is locked; save after the finger lifts
-- [ ] Device: compare the same log before and after
+Measured with `tools/bench.py`, 1.3.1 before the changes: face swipe 55 ms a frame (9 fps), opening an app 50-60 ms (worst 83-103),
+menu scroll 12 ms (35 fps), Matrix face 44 ms, Analog 28 ms.
+- [x] Measure first: the same swipes every time, `tools/bench.py`
+- [x] Second core: two drawing threads, a full redraw takes 20-30% less (worst 83 -> 67 ms)
+- [ ] Screens and faces move as pictures sent straight to the panel (`ui/slide.c`): works in the simulator, not measured on the watch
+- [ ] Touch in its own task, by interrupt; buttons light up when pressed: not tried on the watch
+- [ ] Settings are written to flash only when no finger is down and nothing moves: not tried on the watch
+- [ ] Matrix face: cheaper rain, the same picture: not measured on the watch
+- [ ] Device: the watch went silent on USB after a crash of a test build (stack overflow, fixed). Find out why it did not come back
+- [ ] Device: compare the same log before and after, then release
+Tried and dropped: drawing in strips in internal RAM (analog 28 -> 55 ms), LVGL's hot code in IRAM (does not fit).
 
 ## Phase 4: Daily apps
 - [ ] Shared buttons, sliders, pickers and sizes
