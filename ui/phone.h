@@ -19,12 +19,17 @@ enum {
     PHONE_SHUTTER,      /* HID consumer key "volume up": the Camera app's shutter */
     PHONE_PAIR_OK,      /* the passkey matches */
     PHONE_PAIR_CANCEL,
+    PHONE_PLAY,         /* not the toggle: these can be sent twice */
+    PHONE_PAUSE,
     PHONE_CMD_COUNT
 };
 
 /* ---------- host -> UI ---------- */
 void phone_link(int state, uint32_t code);                                     /* PHONE_PAIRING: show the 6-digit code */
 bool phone_connected(void);
+bool phone_playing(void);
+float phone_volume_now(void);  /* what the phone last said */
+void phone_hush(void);         /* pause it, also if it only starts to play now */
 void phone_note(uint32_t uid, const char *app, const char *title, const char *text, int hour, int min, bool quiet); /* quiet: no banner */
 void phone_note_gone(uint32_t uid);
 void phone_call(uint32_t uid, const char *name, const char *kind);             /* name NULL: the call is over */
@@ -62,7 +67,6 @@ enum { HOST_NEXT, HOST_PREV, /* the page keys: the next slide, the one before */
        HOST_TYPE };            /* not used by the firmware yet; reserved for typed text */
 void phone_host(int state, uint32_t code);                 /* host -> UI: a computer came (HOST_PAIRING: the code), or went */
 void phone_on_host(void (*cb)(int what, int dx, int dy));  /* UI -> host */
-void phone_host_send(int what, int dx, int dy);            /* an app asks the computer to do something */
 bool phone_host_on(void);                                  /* a computer is connected and ready */
 void phone_send(int cmd, uint32_t uid);                    /* an AMS/ANCS command to the iPhone */
 

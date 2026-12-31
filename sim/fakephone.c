@@ -37,6 +37,8 @@ static void send_track(void)
     phone_track(tracks[fp.track].title, tracks[fp.track].artist, tracks[fp.track].dur, fp.pos, fp.playing);
 }
 
+static void play_now(lv_timer_t *t) { (void)t, fp.music = fp.playing = true, fp.at = lv_tick_get(), send_track(); }
+
 static void on_command(int cmd, uint32_t uid)
 {
     fp.last = phone_command_name(cmd);
@@ -46,6 +48,11 @@ static void on_command(int cmd, uint32_t uid)
     case PHONE_CALL_ANSWER:
     case PHONE_CALL_DECLINE: phone_call(0, NULL, NULL); break;
     case PHONE_PLAY_PAUSE: fp.pos = pos_now(), fp.at = lv_tick_get(), fp.playing = !fp.playing, send_track(); break;
+    case PHONE_PLAY:
+    case PHONE_PAUSE: /* the player takes a second to start, like a real one */
+        if (cmd == PHONE_PLAY && !fp.playing) lv_timer_set_repeat_count(lv_timer_create(play_now, 1000, NULL), 1);
+        else if (cmd == PHONE_PAUSE && fp.playing) fp.pos = pos_now(), fp.playing = false, send_track();
+        break;
     case PHONE_NEXT:
     case PHONE_PREV: fp.track = (fp.track + (cmd == PHONE_NEXT ? 1 : n - 1)) % n, fp.pos = 0, fp.at = lv_tick_get(), send_track(); break;
     case PHONE_VOL_UP:

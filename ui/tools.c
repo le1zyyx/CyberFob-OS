@@ -115,90 +115,84 @@ void tool_pass_close(void)
     memset(pw.pw, 0, sizeof pw.pw);
 }
 
-/* ================= find my iPhone ================= */
+/* ================= find my iPhone =================
+   iOS gives a watch without an app no alarm to ring, so it plays the iPhone's music, a step louder each time. Only the
+   iPhone: a computer in the next room is not lost. Stop, leaving the app, a pause on the iPhone or 30 seconds end it,
+   and the music and the volume go back to what they were. */
+#define FP_STEP_MS 400
+#define FP_STEPS 75
 static struct {
-    lv_obj_t *status, *pulse;
+    lv_obj_t *status, *key, *word;
     lv_timer_t *timer;
-    int left;
+    int left, ups;    /* steps to go; how many times it asked for more volume */
+    float vol;        /* the volume before */
+    bool was, heard;  /* it played before; it plays because of us */
 } fp;
 
-static void fp_paint(void)
+static void fp_paint(const char *text)
 {
     if (!fp.status) return;
-    if (fp.left > 0) lv_label_set_text(fp.status, th_label("Sending the signal"));
-    else if (!phone_connected() && !phone_host_on()) lv_label_set_text(fp.status, th_label("Not connected"));
-    else lv_label_set_text(fp.status, th_label("Ready"));
-    lv_obj_set_style_bg_opa(fp.pulse, fp.left > 0 ? LV_OPA_40 : LV_OPA_10, 0);
+    bool on = fp.timer != NULL;
+    lv_label_set_text(fp.status, th_label(text ? text : !phone_connected() ? "Connect the iPhone first" : on ? "It gets louder" : "Plays music on it"));
+    lv_label_set_text(fp.word, th_label(on ? "Stop" : "Start"));
+    lv_obj_set_style_bg_color(fp.key, lv_color_hex(on ? 0xE5342B : th->accent), 0);
+    lv_obj_set_style_text_color(fp.word, on ? lv_color_white() : lv_color_hex(th_on_accent()), 0);
+    shell_state("find on=%d ups=%d vol=%.2f playing=%d", on, fp.ups, (double)phone_volume_now(), phone_playing());
+}
+
+static void fp_stop(const char *text)
+{
+    if (!fp.timer) return;
+    lv_timer_delete(fp.timer), fp.timer = NULL;
+    if (phone_connected()) {
+        if (!fp.was) phone_hush();
+        int room = (int)ceilf((1 - fp.vol) * 16 - 0.01f); /* above the top nothing was added */
+        for (int i = 0; i < fp.ups && i < room; i++) phone_send(PHONE_VOL_DOWN, 0);
+    }
+    fp_paint(text);
 }
 
 static void fp_tick(lv_timer_t *t)
 {
     (void)t;
-    if (fp.left <= 0) {
-        sound_stop();
-        lv_timer_delete(fp.timer), fp.timer = NULL;
-        fp.timer = NULL;
-        fp_paint();
-        return;
-    }
-    /* send media/volume pulses over BLE HID (phone and/or computer) */
-    if (phone_connected()) {
-        phone_send(PHONE_VOL_UP, 0);
-        if ((fp.left % 4) == 1) phone_send(PHONE_PLAY_PAUSE, 0);
-    }
-    if (phone_host_on()) {
-        phone_host_send(HOST_VOL_UP, 0, 0);
-        if ((fp.left % 4) == 1) phone_host_send(HOST_PLAY_PAUSE, 0, 0);
-    }
-    sound_play(SFX_TICK);
-    fp.left--;
-    fp_paint();
+    if (!phone_connected()) { fp_stop("The iPhone is gone"); return; }
+    if (phone_playing()) fp.heard = true;
+    else if (fp.heard) { fp_stop("Found"); return; } /* someone paused it there */
+    if (--fp.left <= 0) { fp_stop(NULL); return; }
+    if (fp.ups < 16 && phone_volume_now() < 0.99f) phone_send(PHONE_VOL_UP, 0), fp.ups++;
+    fp_paint(NULL);
 }
 
 static void fp_go(lv_event_t *e)
 {
     (void)e;
-    if (fp.left > 0) return;
-    if (!phone_connected() && !phone_host_on()) {
-        if (fp.status) lv_label_set_text(fp.status, th_label("Connect the iPhone first"));
-        sound_play(SFX_ERR);
-        return;
-    }
-    if (fp.timer) lv_timer_delete(fp.timer);
-    fp.left = 18;
-    fp_paint();
-    if (phone_connected()) { phone_send(PHONE_VOL_UP, 0); phone_send(PHONE_PLAY_PAUSE, 0); }
-    if (phone_host_on()) { phone_host_send(HOST_VOL_UP, 0, 0); phone_host_send(HOST_PLAY_PAUSE, 0, 0); }
-    sound_play(SFX_OK);
-    fp.timer = lv_timer_create(fp_tick, 350, NULL);
+    if (fp.timer) { fp_stop(NULL); return; }
+    if (!phone_connected()) { sound_play(SFX_ERR), fp_paint(NULL); return; }
+    fp.vol = phone_volume_now(), fp.was = fp.heard = phone_playing();
+    fp.left = FP_STEPS, fp.ups = 0;
+    if (!fp.was) phone_send(PHONE_PLAY, 0);
+    fp.timer = lv_timer_create(fp_tick, FP_STEP_MS, NULL);
+    fp_paint(NULL);
 }
 
 void tool_find_open(lv_obj_t *scr)
 {
     title(scr, "Find iPhone");
-    fp.pulse = th_box(scr, CX - 120, CX - 140, 240, 240, LV_RADIUS_CIRCLE, th->accent);
-    lv_obj_set_style_bg_opa(fp.pulse, LV_OPA_10, 0);
-    lv_obj_t *i = th_text(scr, th->body, th->text, ")))");
-    lv_obj_align(i, LV_ALIGN_CENTER, 0, -18);
+    fp.key = th_box(scr, CX - 95, CX - 105, 190, 190, LV_RADIUS_CIRCLE, th->accent);
+    lv_obj_add_flag(fp.key, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_add_event_cb(fp.key, fp_go, LV_EVENT_CLICKED, NULL);
+    fp.word = th_text(fp.key, th->body, th_on_accent(), "");
+    lv_obj_center(fp.word);
     fp.status = th_text(scr, th->small, th->dim, "");
-    lv_obj_set_width(fp.status, 320);
-    lv_label_set_long_mode(fp.status, LV_LABEL_LONG_WRAP);
-    lv_obj_set_style_text_align(fp.status, LV_TEXT_ALIGN_CENTER, 0);
-    lv_obj_align(fp.status, LV_ALIGN_CENTER, 0, 58);
-    lv_obj_t *b = th_button(scr, "Start", true, fp_go);
-    lv_obj_set_size(b, 200, 56);
-    lv_obj_align(b, LV_ALIGN_CENTER, 0, 136);
-    lv_obj_t *h = th_text(scr, th->tiny ? th->tiny : th->small, th->dim, th_label("Plays loud music"));
-    lv_obj_align(h, LV_ALIGN_CENTER, 0, 182);
-    fp.left = 0;
-    fp_paint();
+    lv_obj_align(fp.status, LV_ALIGN_CENTER, 0, 125);
+    fp.ups = 0;
+    fp_paint(NULL);
 }
 
 void tool_find_close(void)
 {
-    if (fp.timer) lv_timer_delete(fp.timer), fp.timer = NULL;
-    fp.left = 0;
     fp.status = NULL;
+    fp_stop(NULL);
 }
 
 
@@ -374,14 +368,14 @@ static bool ca_eval(void)
 static void ca_input(const char *key)
 {
     if (!key || !*key) return;
-    if (!strcmp(key, "C") || !strcmp(key, "AC")) { ca_clear(); sound_play(SFX_TAP); return; }
+    if (!strcmp(key, "C") || !strcmp(key, "AC")) { ca_clear(); return; }
     if (ca.err) ca_clear();
     if (!strcmp(key, "±")) {
         char *t = ca.entering_b ? ca.b : ca.a;
         if (!t[0] || !strcmp(t, "0")) return;
         if (t[0] == '-') memmove(t, t + 1, strlen(t));
         else { size_t n = strlen(t); if (n < 15) { memmove(t + 1, t, n + 1); t[0] = '-'; } }
-        ca_show(); sound_play(SFX_TICK); return;
+        ca_show(); return;
     }
     if (!strcmp(key, "<")) {
         char *t = ca.entering_b ? ca.b : ca.a;
@@ -389,7 +383,7 @@ static void ca_input(const char *key)
         if (ca.just_eq && !ca.entering_b) n = t[0] = 0; /* a result goes whole */
         if (n) t[n - 1] = 0;
         if (!strcmp(t, "-")) t[0] = 0;
-        ca_show(); sound_play(SFX_TICK); return;
+        ca_show(); return;
     }
     if (!strcmp(key, "%")) {
         char *t = ca.entering_b ? ca.b : ca.a;
@@ -397,7 +391,7 @@ static void ca_input(const char *key)
         double v = ca_val(t) / 100.0;
         ca_fmt(v, t, 32);
         if (!strcmp(t, "ERROR")) ca.err = true;
-        ca_show(); sound_play(SFX_TICK); return;
+        ca_show(); return;
     }
     if (!strcmp(key, "=")) {
         if (ca.op) { /* "5 + =" is 5 + 5 */
@@ -408,7 +402,6 @@ static void ca_input(const char *key)
         ca_eval();
         ca.just_eq = true;
         ca_show();
-        sound_play(ca.err ? SFX_ERR : SFX_OK);
         return;
     }
     if (!strcmp(key, "+") || !strcmp(key, "-") || !strcmp(key, "*") || !strcmp(key, "/")) {
@@ -416,7 +409,7 @@ static void ca_input(const char *key)
         if (ca.err) { ca_show(); return; }
         if (!ca.a[0]) strcpy(ca.a, "0");
         ca.op = key[0]; ca.entering_b = true; ca.just_eq = false;
-        ca_show(); sound_play(SFX_TICK); return;
+        ca_show(); return;
     }
     if (!strcmp(key, ".")) {
         if (ca.just_eq && !ca.entering_b) ca_clear();
@@ -425,7 +418,7 @@ static void ca_input(const char *key)
         if (!t[0]) strcpy(t, "0");
         size_t n = strlen(t);
         if (n < 12) { t[n] = '.'; t[n + 1] = 0; }
-        ca_show(); sound_play(SFX_TICK); return;
+        ca_show(); return;
     }
     if (key[0] >= '0' && key[0] <= '9') {
         if (ca.just_eq && !ca.entering_b) { ca.a[0] = 0; ca.just_eq = false; }
@@ -433,7 +426,7 @@ static void ca_input(const char *key)
         if (!strcmp(t, "0")) t[0] = 0;
         size_t n = strlen(t);
         if (n < 12) { t[n] = key[0]; t[n + 1] = 0; }
-        ca_show(); sound_play(SFX_TICK);
+        ca_show();
     }
 }
 

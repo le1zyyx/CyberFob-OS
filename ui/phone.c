@@ -40,6 +40,7 @@ static struct {
     const char *app; /* the phone app on screen, NULL if none */
     int host;        /* HOST_*: a computer, for the remote */
     bool pair_host;  /* the pairing overlay is the computer's */
+    uint32_t hush_until; /* a player asked to stop before it had started */
     bool mu_phone;   /* the music app drives the iPhone though a computer is here too (a tap switches) */
     void (*host_cb)(int what, int dx, int dy);
 } ph = {.vol = 0.5f};
@@ -54,7 +55,7 @@ void phone_on_command(void (*cb)(int, uint32_t)) { ph.cb = cb; }
 const char *phone_command_name(int cmd)
 {
     static const char *const names[PHONE_CMD_COUNT] = {"note_dismiss", "call_answer", "call_decline", "play_pause", "next",
-                                                       "prev", "vol_up", "vol_down", "shutter", "pair_ok", "pair_cancel"};
+                                                       "prev", "vol_up", "vol_down", "shutter", "pair_ok", "pair_cancel", "play", "pause"};
     return cmd >= 0 && cmd < PHONE_CMD_COUNT ? names[cmd] : "";
 }
 
@@ -192,6 +193,8 @@ void phone_link(int state, uint32_t code)
 }
 
 bool phone_connected(void) { return ph.link == PHONE_ON; }
+bool phone_playing(void) { return ph.link == PHONE_ON && ph.tr.playing; }
+float phone_volume_now(void) { return ph.vol_phone; }
 
 /* ================= the banner over whatever is on screen ================= */
 
@@ -900,7 +903,14 @@ void phone_track(const char *title, const char *artist, int dur_s, float pos_s, 
     copy(ph.tr.artist, sizeof ph.tr.artist, artist);
     drawable_only(ph.tr.title), drawable_only(ph.tr.artist);
     ph.tr.dur = dur_s, ph.tr.pos = pos_s, ph.tr.playing = playing, ph.tr.at = lv_tick_get();
+    if (playing && ph.hush_until && (int32_t)(ph.hush_until - lv_tick_get()) > 0) send(PHONE_PAUSE, 0);
     mu_update(NULL);
+}
+
+void phone_hush(void)
+{
+    ph.hush_until = lv_tick_get() + 3000;
+    send(PHONE_PAUSE, 0);
 }
 
 void phone_volume(float v) /* while the finger is on it ours wins: the phone's echoes of the last steps come late */
@@ -1387,6 +1397,5 @@ void phone_bt_close(void)
     if (bt.timer) lv_timer_delete(bt.timer), bt.timer = NULL;
 }
 
-void phone_host_send(int what, int dx, int dy) { host_send(what, dx, dy); }
 bool phone_host_on(void) { return ph.host == HOST_ON; }
 void phone_send(int cmd, uint32_t uid) { send(cmd, uid); }

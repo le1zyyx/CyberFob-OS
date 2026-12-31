@@ -130,6 +130,24 @@ def tap(t, x, y, hold=0.05):
     return f" {t:.2f}:d{x},{y} {t + hold:.2f}:u"
 def swipe(t, dx, dy, x=233, y=233):
     return f" {t:.2f}:d{x},{y} {t + 0.05:.2f}:m{x + dx // 3},{y + dy // 3} {t + 0.1:.2f}:m{x + dx},{y + dy} {t + 0.15:.2f}:u"
+# Find iPhone: only the iPhone plays, Stop works at once, the volume comes back
+_, _, state, _ = run("0:L2 0:X2 0:ofind" + tap(0.5, 233, 220), 5, "find_on")
+check("find: it plays and gets louder", word(state, "on") == "1" and word(state, "playing") == "1" and float(word(state, "vol")) > 0.9, state)
+_, st, _, _ = run("0:L2 0:X2 0:ofind" + tap(0.5, 233, 220), 5, "find_host")
+check("find: the computer is left alone", st["media"] == "-", st)
+_, _, state, _ = run("0:L2 0:X2 0:ofind" + tap(0.5, 233, 220) + tap(5, 233, 220) + " 5.5:B 5.8:ofind", 6.5, "find_stop")
+check("find: Stop pauses and brings the volume back", word(state, "on") == "0" and word(state, "playing") == "0" and word(state, "vol") == "0.50", state)
+_, _, state, _ = run("0:L2 0:ofind" + tap(0.5, 233, 220) + " 5:B 5.5:ofind", 6.5, "find_left")
+check("find: so does leaving the app", word(state, "playing") == "0" and word(state, "vol") == "0.50", state)
+_, _, state, _ = run("0:L2 0:ofind" + tap(0.5, 233, 220) + tap(1.0, 233, 220) + " 3:B 3.4:ofind", 4, "find_quick")
+check("find: Stop before the music has started", word(state, "playing") == "0" and word(state, "vol") == "0.50", state)
+_, _, state, _ = run("0:L2 0:M1 0:ofind" + tap(0.5, 233, 220) + tap(4, 233, 220) + " 4.5:B 4.8:ofind", 5.5, "find_was")
+check("find: music that played before goes on", word(state, "playing") == "1" and word(state, "vol") == "0.50", state)
+_, _, state, _ = run("0:L2 0:ofind" + tap(0.5, 233, 220), 34, "find_end")
+check("find: it ends by itself", word(state, "on") == "0" and word(state, "playing") == "0" and word(state, "vol") == "0.50", state)
+_, _, state, _ = run("0:X2 0:ofind" + tap(0.5, 233, 220), 2, "find_none")
+check("find: nothing starts without the iPhone", word(state, "on") == "0", state)
+
 FOOT, TOP, MAIN, LEFT, RIGHT = (233, 417), (233, 28), (233, 260), (160, 334), (305, 334) # the frame's keys
 
 # the frame: before the first move, pause, restart, the end, the way out
@@ -600,6 +618,9 @@ check("analog: no hand ever covers the battery", all(rim(t, s) == clear for t in
 def heard(ev, secs): # the loudest sound, the screen, what is on top
     _, st, _, wavp = run(ev, secs, "note", rec=True)
     return peak(wavp), int(st["display"]), st["screen"]
+calc = "0:ocalc" + "".join(tap(0.5 + 0.25 * k, x, y) for k, (x, y) in enumerate((x, y) for y in range(170, 440, 55) for x in (100, 190, 280, 365)))
+quiet = heard(calc, 6)
+check("the calculator is silent", quiet[0] < 50 and quiet[2] == "calc", quiet)
 loud, dark = heard("0:L2 2:N", 4), heard("0:L2 33:N", 36)
 check("a message chimes while the screen is lit", loud[0] > 200 and loud[2] == "banner", loud)
 check("a message in the dark: no chime, the screen stays off", dark[0] < 50 and dark[1] == 0 and dark[2] != "banner", dark)
