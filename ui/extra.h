@@ -49,6 +49,17 @@ void tool_weather_open(lv_obj_t *scr);
 void tool_weather_close(void);
 bool tool_weather_now(int *temp, const char **sky); /* false: nothing has come yet */
 void tool_weather_set(int temp_c, int code, int hum, int wind_ms, const int *next_temp, const int *next_code, int n);
+bool weather_back(void);
+void weather_set_at(int64_t local);  /* the data above is a saved one, from then */
+int64_t weather_at(void);
+int weather_age_min(void);           /* -1: there is none, or nobody knows */
+int weather_code(bool *night);       /* for weather_icon(): -1 when there is none or it is too old */
+void weather_icon(lv_layer_t *l, int x, int y, int size, int code, bool night);
+/* Wi-Fi: how far the host is, and what the screen asks it to do */
+enum { NET_NONE, NET_SAVED, NET_LOADING, NET_FAILED, NET_QR, NET_PHONE, NET_JOINING, NET_WRONG };
+enum { NET_DO_LOAD, NET_DO_SETUP, NET_DO_STOP };
+void weather_net(int net, const char *text); /* NET_QR: the code's text; NET_JOINING: the network's name */
+void weather_on_net(void (*cb)(int what));
 void tool_alarm_get(int *h, int *m, bool *on); /* the first alarm, for the web panel */
 void tool_alarm_set(int h, int m, bool on);
 void tools_on_brightness(void (*cb)(int pct));

@@ -16,6 +16,7 @@
 #include "driver/usb_serial_jtag.h"
 #include "hal/usb_serial_jtag_ll.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/idf_additions.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
 #include "nvs.h"
@@ -56,7 +57,7 @@ static void theme_load(void)
 
 /* Writing flash stops both cores, so nothing is written on the spot: the sensors task does it, not under ui_lock, when no
    finger is down and nothing moves (or 10 s later at the latest). */
-enum { KEEP_SETTINGS = 1, KEEP_PROFILE = 2, KEEP_WEATHER = 4 };
+enum { KEEP_SETTINGS = 1, KEEP_PROFILE = 2, KEEP_WEATHER = 4, KEEP_NET = 8 };
 static portMUX_TYPE keep_mux = portMUX_INITIALIZER_UNLOCKED;
 static int keep_what;
 static int64_t keep_since, keep_at;
@@ -69,6 +70,7 @@ static void keep_later(int what)
     portEXIT_CRITICAL(&keep_mux);
 }
 void settings_save(void) { keep_later(KEEP_SETTINGS); }
+void net_keep_later(void) { keep_later(KEEP_NET); }
 static void profile_save(void) { keep_later(KEEP_PROFILE); }
 static void privacy_save(int mode) { (void)mode; keep_later(KEEP_SETTINGS); }
 
@@ -109,6 +111,7 @@ static void keep_now(void)
     int light = bright, steps = step_count(), best = step_best(), day = step_day_key(), active = step_active();
     float vol = sound_level();
     weather_nvs_t w = weather;
+    int64_t weather_from = weather_at();
     tools_keep_t tools;
     tools_keep(&tools);
     tool_alarm_get(&ah, &am, &aon);
@@ -132,7 +135,8 @@ static void keep_now(void)
         nvs_set_i64(h, "epoch", clock_now());
     }
     if (pr) nvs_set_blob(h, "profile", pr, sizeof *pr);
-    if (what & KEEP_WEATHER) nvs_set_blob(h, "weather", &w, sizeof w);
+    if (what & KEEP_WEATHER) nvs_set_blob(h, "weather", &w, sizeof w), nvs_set_i64(h, "wx_at", weather_from);
+    if (what & KEEP_NET) net_keep(h);
     nvs_commit(h);
     nvs_close(h);
     free(pr);
@@ -147,7 +151,10 @@ static void weather_load(void)
     if (nvs_get_blob(h, "weather", &w, &n) == ESP_OK && n == sizeof w) {
         int ht[4], hc[4], hn = w.hn < 0 ? 0 : w.hn > 4 ? 4 : w.hn;
         for (int i = 0; i < hn; i++) ht[i] = w.ht[i], hc[i] = w.hc[i];
+        int64_t from = 0;
+        nvs_get_i64(h, "wx_at", &from);
         tool_weather_set(w.temp, w.code, w.hum, w.wind, ht, hc, hn);
+        weather_set_at(from);
         weather = w;
     }
     nvs_close(h);
@@ -569,6 +576,8 @@ static void sensors_task(void *arg)
         theme_keep();
         int want = power_display_level();
         bool gyro_want = shell_wants_gyro();
+        static int64_t net_asked;
+        if (want > 0 && now - net_asked > 5000000 && now > 20000000 && (bat.usb || bat.pct > 10)) net_asked = now, net_poll();
         bool dark = !want;
         static bool rang;
         if (sound_forced() != rang) rang = !rang, trace("ring", rang);
@@ -626,7 +635,7 @@ static void mic_task(void *arg)
     esp_codec_dev_sample_info_t fs = {.sample_rate = AUDIO_RATE, .channel = 1, .bits_per_sample = 16};
     if (!mic) {
         ESP_LOGW(TAG, "microphone init failed: no noise meter");
-        vTaskDelete(NULL);
+        vTaskDeleteWithCaps(NULL);
     }
     static int16_t buf[AUDIO_RATE / 50];
     bool open = false;
@@ -663,7 +672,7 @@ static void audio_task(void *arg)
     esp_codec_dev_handle_t spk = bsp_audio_codec_speaker_init();
     if (!spk) {
         ESP_LOGW(TAG, "speaker init failed: no UI sounds");
-        vTaskDelete(NULL);
+        vTaskDeleteWithCaps(NULL);
     }
     esp_codec_dev_sample_info_t fs = {.sample_rate = AUDIO_RATE, .channel = 1, .bits_per_sample = 16};
     /* open once quietly to set up the shared I2S, then close until a sound is actually needed */
@@ -674,7 +683,7 @@ static void audio_task(void *arg)
         for (int i = 0; i < 4; i++) esp_codec_dev_write(spk, zero, sizeof zero);
         esp_codec_dev_close(spk);
     }
-    xTaskCreate(mic_task, "mic", 3072, NULL, 4, NULL); /* after the speaker: it set up the I2S both share */
+    xTaskCreateWithCaps(mic_task, "mic", 3072, NULL, 4, NULL, MALLOC_CAP_SPIRAM); /* after the speaker: it set up the I2S both share */
     static int16_t buf[256];
     bool open = false;
     for (;;) {
@@ -1108,7 +1117,8 @@ void app_main(void)
 
     sound_init(AUDIO_RATE);
     xTaskCreate(sensors_task, "sensors", 5120, NULL, 5, NULL);
-    xTaskCreate(audio_task, "audio", 4096, NULL, 6, NULL);
+    xTaskCreateWithCaps(audio_task, "audio", 4096, NULL, 6, NULL, MALLOC_CAP_SPIRAM); /* these two never write flash */
     ble_start();
+    net_start();
     debug_start();
 }

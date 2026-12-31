@@ -17,6 +17,7 @@
                   T<hours>       jump the wall clock (the run starts at 2026-10-10 12:00 in Kyiv)
                   H<n>           theme: 0 2 3 4 5 7
                   w<temp>        weather data from the web panel
+                  i<0..7>        where the Wi-Fi is, NET_* in extra.h
                   t<0|1>         the time is sure or not
                   r<seed>        the random numbers of the games
                   q<url>         the link in Quick QR
@@ -194,6 +195,14 @@ static void lint_screen(lv_obj_t *root)
         }
 }
 
+static void net_did(lv_timer_t *t) { (void)t, tool_weather_set(3, 61, 80, 5, (int[]){3, 2, 0, -2}, (int[]){61, 3, 71, 0}, 4), weather_net(NET_SAVED, NULL); }
+static void fake_net(int what) /* a second for everything */
+{
+    if (what == NET_DO_LOAD) weather_net(NET_LOADING, NULL), lv_timer_set_repeat_count(lv_timer_create(net_did, 1000, NULL), 1);
+    else if (what == NET_DO_SETUP) weather_net(NET_QR, "WIFI:T:WPA;S:CyberFob;P:abcd2345ef;;");
+    else weather_net(NET_NONE, NULL);
+}
+
 static void run_event(const char *ev)
 {
     int x, y;
@@ -226,6 +235,7 @@ static void run_event(const char *ev)
     else if (ev[0] == 't') shell_clock_sure(ev[1] != '0');
     else if (ev[0] == 'r') lv_rand_set_seed((uint32_t)atoi(ev + 1));
     else if (ev[0] == 'w') tool_weather_set(atoi(ev + 1), 3, 60, 4, (int[]){-3, -1, 2, 14}, (int[]){0, 3, 61, 71}, 4);
+    else if (ev[0] == 'i') weather_net(atoi(ev + 1), atoi(ev + 1) == NET_QR ? "WIFI:T:WPA;S:CyberFob;P:abcd2345ef;;" : "Home");
     else if (ev[0] == 'a' && sscanf(ev + 1, "%f,%f,%f", &acc[0], &acc[1], &acc[2]) == 3) {}
     else if (ev[0] == 'g' && sscanf(ev + 1, "%f,%f,%f", &gyro[0], &gyro[1], &gyro[2]) == 3) {}
     else if (ev[0] == 'X') fake_host(atoi(ev + 1));
@@ -278,6 +288,7 @@ int main(int argc, char **argv)
     slide_on_show(show_slide);
     shell_create();
     fake_phone_init();
+    weather_on_net(fake_net);
     shell_battery(82, false);
     shell_set_timeout(30);
 

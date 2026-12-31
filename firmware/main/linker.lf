@@ -1,0 +1,40 @@
+# The UI's variables live in PSRAM: internal RAM is for Bluetooth, Wi-Fi, stacks and the display DMA.
+# Not main.c: its interrupts run while the flash (and PSRAM with it) is busy.
+[mapping:cyberfob_ui]
+archive: libmain.a
+entries:
+    if SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY = y:
+        imu (extram_bss)
+        doodle (extram_bss)
+        shell (extram_bss)
+        apps (extram_bss)
+        tools (extram_bss)
+        weather (extram_bss)
+        game (extram_bss)
+        games (extram_bss)
+        boards (extram_bss)
+        rules (extram_bss)
+        watch (extram_bss)
+        faces (extram_bss)
+        paint (extram_bss)
+        sun (extram_bss)
+        sound (extram_bss)
+        step (extram_bss)
+        rng (extram_bss)
+        power (extram_bss)
+        profile (extram_bss)
+        theme (extram_bss)
+        phone (extram_bss)
+        mic (extram_bss)
+        battery (extram_bss)
+        charge (extram_bss)
+        clock (extram_bss)
+        slide (extram_bss)
+        controls (extram_bss)
+        dial (extram_bss)
+        timers (extram_bss)
+        alarms (extram_bss)
+        settings (extram_bss)
+        net (extram_bss)
+    else:
+        * (default)

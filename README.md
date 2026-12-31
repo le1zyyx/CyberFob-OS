@@ -17,7 +17,7 @@ Firmware for the Waveshare ESP32-S3-Touch-AMOLED-1.75C keychain device: round 46
 - **6 color themes:** Silence, Apple, Diagnostics, Ultra, Titanium, Matrix.
 - **Tools:** calculator, flashlight, timer, stopwatch, alarms (days, snooze), password/PIN generator (4-24 characters, hardware random), noise meter, screen and sound, Quick QR.
 - **Phone and computer over BLE:** iPhone notifications and calls, music control, camera shutter, remote with a touchpad and an air mouse.
-- **Weather:** shows what the web panel sends (Open-Meteo, Kyiv). The device has no Wi-Fi support yet.
+- **Weather:** Kyiv from Open-Meteo, now and in 1, 3, 6 and 12 hours, with its age. The watch loads it over Wi-Fi about once an hour while you use it, and the exact time with it; Wi-Fi is off the rest of the time. To give it your network, press "Set up Wi-Fi" in Weather, scan the QR code with the phone and type the password there. It is kept only in the watch. The web panel can send the weather too.
 - **12 games:** 2048, Minesweeper, Blocks, Snake, Simon, Flappy Orb, Pong, Tic-Tac-Toe, 4 in a Row, Reaction Duel, Yes/No, Magic 8-Ball. Best scores, pause and restart; Tic-Tac-Toe and 4 in a Row against the watch or a friend.
 - **Power:** dims and sleeps when idle, wakes on touch, button or lift, light sleep while the screen is off. Shows charging, warns at 15% and 5%, and switches off before the battery is damaged.
 

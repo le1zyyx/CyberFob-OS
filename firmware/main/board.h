@@ -2,6 +2,7 @@
 #pragma once
 #include <stdbool.h>
 #include <stdint.h>
+#include "nvs.h"
 
 #define NVS_NS "cyberfob" /* everything we keep across restarts */
 
@@ -23,6 +24,13 @@ void perf_dump(void (*out)(const char *)); /* "@F": how smooth it was since the 
 uint16_t *screen_copy(int *w, int *h);     /* what is on the screen, to be freed; NULL: no memory */
 void touch_fake(int x, int y, bool down); /* a pretend finger, for the bench */
 void usb_nap(int seconds);                /* for tests: leave the USB bus, so the chip sleeps as if it was unplugged */
+
+void net_start(void);                      /* net.c: Wi-Fi, the weather, the time from the network */
+void net_poll(void);                       /* while the screen is lit, under ui_lock: loads the weather when it is old */
+void net_command(const char *what);        /* load, setup, stop, or only the state; under ui_lock */
+void net_keep(nvs_handle_t h);             /* writes the network into flash */
+void net_keep_later(void);
+void settings_set_weather(int temp, int code, int hum, int wind, const int *nt, const int *nc, int n);
 
 void ble_start(void); /* the iPhone link: ANCS notifications and calls, AMS music, CTS time */
 void ble_dark(bool dark); /* the screen is off: the links stay but slow down; false: quick again */

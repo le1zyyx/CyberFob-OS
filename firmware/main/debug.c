@@ -33,8 +33,6 @@
 #include <sys/time.h>
 #include <time.h>
 
-void settings_set_weather(int temp,int code,int hum,int wind,const int*nt,const int*nc,int n);
-
 static QueueHandle_t ble_lines; /* commands from the BLE link, run here rather than in the BLE host task */
 
 static void put(const char *s) /* to USB, and to the page over Bluetooth when it is there */
@@ -197,6 +195,7 @@ static void command(char *line)
     }
     ui_lock();
     if (!strcmp(c, "open") && n > 1) shell_open(arg[1]);
+    else if (!strcmp(c, "wifi")) net_command(n > 1 ? arg[1] : "");
     else if (!strcmp(c, "home")) shell_home();
     else if (!strcmp(c, "btn") && n > 1) shell_button(a1), shell_button_up(a1); /* a press, let go at once */
     else if (!strcmp(c, "update")) shell_updating(); /* the panel flashes next */

@@ -139,9 +139,10 @@ Tried and dropped: drawing in strips in internal RAM (analog 28 -> 55 ms), LVGL'
 - [ ] Decide on the honeycomb and carousel menus (they exist in `shell.c`, no theme uses them)
 
 ## Phase 8: Weather
-- [ ] Wi-Fi setup from the phone: QR code, temporary network, page for the password
-- [ ] Kyiv weather from Open-Meteo, with its age on screen; Wi-Fi on only while loading
-- [ ] Time from the network
+- [x] Wi-Fi setup from the phone (`net.c`): QR code, temporary WPA2 network with a new password each time, page for the network and its password. On the watch it opens and closes, 18 KB of internal memory stay free
+- [x] UI variables moved to PSRAM (`linker.lf`): Wi-Fi did not fit before; 75 KB of internal memory free instead of 50, same drawing speed
+- [x] Kyiv weather from Open-Meteo, with its age on screen, icons for day and night; Wi-Fi on only while loading; none shown after 6 hours; the time from NTP
+- [ ] Device: join a real network from the iPhone, load the weather, the time over NTP, Bluetooth stays up
 
 ## Phase 9: Final pass
 - [ ] Battery tuning from device logs: CPU speed, sensor and touch polling, sleep

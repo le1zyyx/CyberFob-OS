@@ -1,4 +1,4 @@
-/* The utility apps: passwords, find my iPhone, weather, calculator. */
+/* The utility apps: passwords, find my iPhone, calculator. */
 #include "extra.h"
 #include "watch.h"
 #include "lvgl.h"
@@ -194,90 +194,6 @@ void tool_find_close(void)
     fp.status = NULL;
     fp_stop(NULL);
 }
-
-
-/* ================= weather ================= */
-static struct {
-    int temp, code, hum, wind;
-    int ht[4], hc[4], hn;
-    bool has;
-} wt; /* empty until real data comes */
-
-static const char *wt_label(int code)
-{
-    if (code == 0) return "Clear";
-    if (code <= 3) return "Cloudy";
-    if (code <= 48) return "Fog";
-    if (code <= 67) return "Rain";
-    if (code <= 77) return "Snow";
-    if (code <= 82) return "Heavy rain";
-    if (code <= 99) return "Storm";
-    return "Unknown";
-}
-
-static const char *wt_icon(int code)
-{
-    if (code == 0) return "SUN";
-    if (code <= 3) return "CLOUD";
-    if (code <= 48) return "FOG";
-    if (code <= 67) return "RAIN";
-    if (code <= 77) return "SNOW";
-    if (code <= 99) return "STORM";
-    return "--";
-}
-
-void tool_weather_set(int temp_c, int code, int hum, int wind_ms, const int *next_temp, const int *next_code, int n)
-{
-    wt.temp = temp_c; wt.code = code; wt.hum = hum; wt.wind = wind_ms; wt.has = true;
-    wt.hn = n > 4 ? 4 : n;
-    for (int i = 0; i < wt.hn; i++) { wt.ht[i] = next_temp ? next_temp[i] : 0; wt.hc[i] = next_code ? next_code[i] : 0; }
-    watch_refresh();
-}
-
-bool tool_weather_now(int *temp, const char **sky)
-{
-    *temp = wt.temp, *sky = wt_label(wt.code);
-    return wt.has;
-}
-
-void tool_weather_open(lv_obj_t *scr)
-{
-    title(scr, "Weather");
-    char b[64];
-    lv_obj_t *t = th_text(scr, th->digits, th->text, "");
-    if (wt.has) snprintf(b, sizeof b, "%d°", wt.temp); else snprintf(b, sizeof b, "--");
-    lv_label_set_text(t, b);
-    lv_obj_align(t, LV_ALIGN_CENTER, 0, 128 - CX);
-    shell_state("weather has=%d temp=%d hours=%d", wt.has, wt.temp, wt.hn);
-
-    lv_obj_t *cond = th_text(scr, th->body, th->accent, wt.has ? wt_label(wt.code) : "No data yet");
-    lv_obj_align(cond, LV_ALIGN_TOP_MID, 0, 172);
-    if (!wt.has) {
-        lv_obj_align(th_text(scr, th->small, th->dim, "Open the web panel\nto load the weather"), LV_ALIGN_TOP_MID, 0, 230);
-        return;
-    }
-
-    snprintf(b, sizeof b, "Wind %d m/s   Humidity %d%%", wt.wind, wt.hum);
-    lv_obj_t *meta = th_text(scr, th->small, th->dim, b);
-    lv_obj_align(meta, LV_ALIGN_TOP_MID, 0, 212);
-
-    static const char *lbl[4] = {"+1 h", "+3 h", "+6 h", "+12 h"};
-    for (int i = 0; i < wt.hn; i++) {
-        int x = 67 + i * 84;
-        lv_obj_t *card = th_box(scr, x, 254, 80, 108, 12, 0x141414);
-        lv_obj_set_style_border_width(card, 1, 0);
-        lv_obj_set_style_border_color(card, lv_color_hex(0x2A2A2A), 0);
-        lv_obj_t *h = th_text(card, th->tiny ? th->tiny : th->small, th->dim, lbl[i]);
-        lv_obj_align(h, LV_ALIGN_TOP_MID, 0, 8);
-        lv_obj_t *it = th_text(card, th->tiny ? th->tiny : th->small, th->accent, wt_icon(wt.hc[i]));
-        lv_obj_align(it, LV_ALIGN_TOP_MID, 0, 38);
-        snprintf(b, sizeof b, "%d°", wt.ht[i]);
-        lv_obj_t *vt = th_text(card, th->body, th->text, b);
-        lv_obj_align(vt, LV_ALIGN_TOP_MID, 0, 68);
-    }
-}
-
-void tool_weather_close(void) {}
 
 /* ================= calculator: goes on where you left it ================= */
 #define CA_ORANGE 0xFF9F0A

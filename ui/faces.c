@@ -287,27 +287,13 @@ static void news_typograph(const fx_news_t *n)
 
 /* ---------- Modular: the time and three cards ---------- */
 
-static void sky_draw(lv_event_t *e) /* a sun and a cloud; grey while there is no weather */
+static void sky_draw(lv_event_t *e)
 {
-    int temp;
-    const char *sky;
-    bool has = tool_weather_now(&temp, &sky), clear = has && !strcmp(sky, "Clear"), wet = has && (strstr(sky, "ain") || strstr(sky, "torm")), snow = has && !strcmp(sky, "Snow");
-    lv_layer_t *l = lv_event_get_layer(e);
     lv_area_t at;
+    bool night;
     lv_obj_get_coords(lv_event_get_target_obj(e), &at);
-    lv_draw_rect_dsc_t d;
-    lv_draw_rect_dsc_init(&d);
-    d.radius = LV_RADIUS_CIRCLE;
-    uint32_t cloud = has ? game_mix(th->text, th->panel, 92) : game_mix(th->text, th->panel, 42), sun = has ? 0xFFC83D : game_mix(th->accent, th->panel, 62);
-    static const int8_t c[5][3] = {{42, 20, 14}, {18, 38, 11}, {33, 31, 15}, {47, 38, 11}, {0, 0, 0}}; /* x, y, r: the sun, then the cloud */
-    for (int i = 0; i < (clear ? 1 : 4); i++) {
-        int x = at.x1 + (clear ? 32 : c[i][0]), y = at.y1 + (clear ? 32 : c[i][1]) - (wet || snow ? 6 : 0), r = clear ? 17 : c[i][2];
-        d.bg_color = lv_color_hex(i ? cloud : sun);
-        lv_draw_rect(l, &d, &(lv_area_t){x - r, y - r, x + r, y + r});
-    }
-    if (!clear) lv_draw_rect(l, &d, &(lv_area_t){at.x1 + 18, at.y1 + 34 - (wet || snow ? 6 : 0), at.x1 + 47, at.y1 + 49 - (wet || snow ? 6 : 0)});
-    d.bg_color = lv_color_hex(0x5AB8F5);
-    for (int i = 0; (wet || snow) && i < 3; i++) lv_draw_rect(l, &d, &(lv_area_t){at.x1 + 20 + i * 11, at.y1 + 49, at.x1 + 23 + i * 11, at.y1 + (wet ? 58 : 52)});
+    int code = weather_code(&night);
+    weather_icon(lv_event_get_layer(e), at.x1, at.y1, 64, code, night);
 }
 
 static lv_obj_t *card(lv_obj_t *p, int x, int y, int w, int h, int radius)
