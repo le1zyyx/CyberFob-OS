@@ -93,6 +93,7 @@ void shell_clock_sure(bool sure)
 }
 bool shell_clock_is_sure(void) { return clock_ok; }
 
+int64_t shell_utc(void) { return sh.now; }
 int64_t shell_local_time(void) { return sh.now + (int64_t)sh.tz * 60; }
 
 static struct { int pct, state; } bat = {-1, BAT_NORMAL};
@@ -812,7 +813,7 @@ void shell_imu(float ax, float ay, float az, float dt)
     int ev = imu_feed(&m, ax, ay, az, dt);
     bool active = sh.open >= 0 && apps[sh.open].awake;
     if (!power_display_on() && lv_screen_active() != sh.watch_scr && !active && !phone_where()) shell_home();
-    if (ev & IMU_STEP) step_add(1);
+    if (ev & IMU_STEP) step_add(1), step_walked(shell_local_time() / 60);
     if (ev & IMU_LIFT) power_touch(); /* raised to look at */
     if ((ev & IMU_FACE_DOWN) && !active && !sh.updating && lv_screen_active() == sh.watch_scr) power_face_down();
     if (sh.open >= 0 && apps[sh.open].imu) apps[sh.open].imu(ax, ay, az, dt);
@@ -927,6 +928,7 @@ const char *shell_state_text(void) { return state_text; }
 
 
 int shell_steps(void) { return step_count(); }
+int shell_active(void) { return step_active(); }
 int shell_steps_goal(void) { return step_goal(); }
 int shell_face(void) { return watch_face(); }
 void shell_set_face(int i) { watch_set_face(i, true); }

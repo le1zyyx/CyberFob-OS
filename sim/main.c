@@ -13,8 +13,8 @@
                   p<0|1>         side button: 0 top (PWR), 1 bottom (BOOT)
                   P / B          top / bottom side button (B<s> holds B for s seconds)
                   o<app>         open an app by id
-                  f<0..4>        the watchface
-                  T<hours>       jump the wall clock (the run starts at 2026-10-10 12:00 UTC)
+                  f<0..9>        the watchface
+                  T<hours>       jump the wall clock (the run starts at 2026-10-10 12:00 in Kyiv)
                   H<n>           theme: 0 2 3 4 5 7
                   w<temp>        weather data from the web panel
                   t<0|1>         the time is sure or not
@@ -25,10 +25,12 @@
                   L<0|1|2> N C<0|1> M<0|1>  the fake iPhone
                   X<0|1|2>       the fake computer
                   R / n<count>   reset the pedometer / add steps
+                  y<min>         minutes of walking today
    .png saves the last frame. Prints the status at the end. --wav out.wav records the UI sound (16 kHz mono). */
 #include "fakephone.h"
 #include "battery.h"
 #include "charge.h"
+#include "clock.h"
 #include "extra.h"
 #include "mic.h"
 #include "lvgl.h"
@@ -84,7 +86,7 @@ static void fake_mic(float dt)
     mic_feed(buf, n, 16000);
 }
 static double clock_jump;
-#define START 1791633600LL /* 2026-10-10 12:00 UTC: runs are reproducible */
+#define START 1791633600LL /* 2026-10-10 12:00 in Kyiv: runs are reproducible */
 
 static void flush_cb(lv_display_t *d, const lv_area_t *a, uint8_t *px) { (void)a; (void)px; lv_display_flush_ready(d); }
 
@@ -205,6 +207,7 @@ static void run_event(const char *ev)
     else if (ev[0] == 'p') shell_button(atoi(ev + 1)), shell_button_up(atoi(ev + 1));
     else if (ev[0] == 'o') shell_open(ev + 1);
     else if (ev[0] == 'n') step_add(atoi(ev + 1));
+    else if (ev[0] == 'y') step_set_active(atoi(ev + 1));
     else if (ev[0] == 'f') watch_set_face(atoi(ev + 1), false);
     else if (ev[0] == 'B') {
         shell_button(FOB_BTN_BOOT);
@@ -246,7 +249,7 @@ int main(int argc, char **argv)
         else { fprintf(stderr, "unknown option %s\n", argv[i]); return 2; }
     }
     if (argc == 2 && !strcmp(argv[1], "--list")) {
-        puts("watchfaces: ultra matrix analog minimal sport");
+        puts("watchfaces: ultra matrix analog minimal sport california rings typograph modular solar");
         puts("themes: silence apple diag ultra titanium matrix");
         for (int i = 0; i < SFX_COUNT; i++) puts(sound_name(i));
         return 0;
@@ -305,7 +308,9 @@ int main(int argc, char **argv)
         shell_gyro(gyro[0], gyro[1], gyro[2], dt > 0 ? dt : 1.0f / fps);
         if (boot_hold > 0 && (boot_hold -= dt) <= 0) shell_button_up(FOB_BTN_BOOT);
         fake_mic(dt);
-        shell_time(START + (int64_t)(ts + clock_jump), 0);
+        int64_t local = START + (int64_t)(ts + clock_jump);
+        int east = kyiv_offset_min(local - 7200);
+        shell_time(local - east * 60, east);
         clock_t c0 = clock();
         lv_timer_handler();
         int want = (int)((int64_t)t * 16000 / 1000) - audio_n;

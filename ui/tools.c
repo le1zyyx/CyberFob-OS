@@ -1,5 +1,6 @@
 /* The utility apps: passwords, find my iPhone, weather, calculator. */
 #include "extra.h"
+#include "watch.h"
 #include "lvgl.h"
 #include "phone.h"
 #include "rng.h"
@@ -236,6 +237,13 @@ void tool_weather_set(int temp_c, int code, int hum, int wind_ms, const int *nex
     wt.temp = temp_c; wt.code = code; wt.hum = hum; wt.wind = wind_ms; wt.has = true;
     wt.hn = n > 4 ? 4 : n;
     for (int i = 0; i < wt.hn; i++) { wt.ht[i] = next_temp ? next_temp[i] : 0; wt.hc[i] = next_code ? next_code[i] : 0; }
+    watch_refresh();
+}
+
+bool tool_weather_now(int *temp, const char **sky)
+{
+    *temp = wt.temp, *sky = wt_label(wt.code);
+    return wt.has;
 }
 
 void tool_weather_open(lv_obj_t *scr)

@@ -3,7 +3,7 @@
      @S {json}   now: screen, watchface, theme, steps, battery, sound, alarm, the worst frame lately
      @C {json}   everything the settings page shows (profile, links, face, timeout, volume, alarm, goal)
    Commands in (the panel sends the same): name first|last|org, link i service|handle|url, config, open <app>,
-                home, btn <0|1>, theme <i>, face <0-4>, power <s>, bright <10-100>, privacy <i>,
+                home, btn <0|1>, theme <i>, face <0-9>, power <s>, bright <10-100>, privacy <i>,
                 vol <0-100>, mute <0|1>, goal <n>, alarm <h> <m> <0|1>, update, pm, pmu, bat [clear] */
 #include "board.h"
 #include "esp_pm.h"

@@ -42,7 +42,7 @@ cfg = re.findall(rb'@S .*?"face":(\d).*?"theme":(\d)', log)
 face, theme = (int(v) for v in cfg[-1])
 for t in (2, 4):
     cmd(f"theme {t}", 1.5)
-    for f, name in enumerate(("ultra", "matrix", "analog", "minimal", "sport")):
+    for f, name in enumerate(("ultra", "matrix", "analog", "minimal", "sport", "california", "rings", "typograph", "modular", "solar")):
         cmd(f"face {f}", 1.2)
         measure(f"t{t} face {name}", lambda: pump(4))
     cmd("face 0", 1)

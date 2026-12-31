@@ -1,6 +1,6 @@
 #include "step.h"
 
-static struct { int today, goal, best, day_key; } st = {0, 10000, 0, 0};
+static struct { int today, goal, best, day_key, active, in_minute; int64_t minute; } st = {.goal = 10000};
 
 void step_init(int restored_steps, int goal)
 {
@@ -17,6 +17,14 @@ void step_add(int n)
     if (st.today > st.best) st.best = st.today;
 }
 
+void step_walked(int64_t minute)
+{
+    if (minute != st.minute) st.minute = minute, st.in_minute = 0;
+    if (++st.in_minute == ACTIVE_STEPS) st.active++;
+}
+
+int step_active(void) { return st.active; }
+void step_set_active(int minutes) { st.active = minutes < 0 || minutes > 1440 ? 0 : minutes; }
 int step_count(void) { return st.today; }
 int step_goal(void) { return st.goal; }
 int step_best(void) { return st.best; }
@@ -28,12 +36,12 @@ void step_set_goal(int goal)
     st.goal = 10000;
 }
 
-void step_reset(void) { st.today = 0; }
+void step_reset(void) { st.today = st.active = 0; }
 
 void step_new_day(void)
 {
     if (st.today > st.best) st.best = st.today;
-    st.today = 0;
+    st.today = st.active = 0;
 }
 
 void step_set_day_key(int day_key) { st.day_key = day_key; }
@@ -45,7 +53,7 @@ void step_sync_day(int day_key)
     if (st.day_key == 0) { st.day_key = day_key; return; }
     if (day_key != st.day_key) {
         if (st.today > st.best) st.best = st.today;
-        st.today = 0;
+        st.today = st.active = 0;
         st.day_key = day_key;
     }
 }

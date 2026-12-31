@@ -6,6 +6,7 @@
 #include "rng.h"
 #include "rules.h"
 #include "step.h"
+#include "sun.h"
 #include <assert.h>
 #include <math.h>
 #include <stdio.h>
@@ -18,6 +19,34 @@ static bool has(const char *s, const char *set)
     for (const char *p = s; *p; p++)
         if (strchr(set, *p)) return true;
     return false;
+}
+
+static int utc_min(int64_t t) { return (int)((t + 30) % 86400 / 60); }
+
+static void sun(void) /* against NOAA's formulas, UTC */
+{
+    static const int day[4][5] = {{2026, 6, 21, 106, 1093}, {2026, 12, 21, 356, 836}, {2026, 10, 10, 252, 917}, {2027, 3, 20, 242, 970}};
+    for (int i = 0; i < 4; i++) {
+        int64_t up, down, noon = clock_from_civil(day[i][0], day[i][1], day[i][2], 10, 0, 0);
+        for (int h = -9; h <= 10; h++) { /* any moment of that day in Kyiv gives the same answer */
+            sun_day(noon + h * 3600, &up, &down);
+            assert(abs(utc_min(up) - day[i][3]) <= 2 && abs(utc_min(down) - day[i][4]) <= 2);
+        }
+        assert(fabsf(sun_height(up) + .833f) < .1f && fabsf(sun_height(down) + .833f) < .1f);
+        assert(sun_height((up + down) / 2) > 10 && sun_height(up - 7200) < -5);
+    }
+}
+
+static void walking(void)
+{
+    step_reset();
+    for (int i = 0; i < ACTIVE_STEPS - 1; i++) step_walked(100);
+    assert(step_active() == 0); /* a few steps in a minute are not a walk */
+    step_walked(100), step_walked(100);
+    for (int i = 0; i < 2 * ACTIVE_STEPS; i++) step_walked(101);
+    assert(step_active() == 2); /* a minute counts once */
+    step_set_day_key(2026001), step_sync_day(2026002);
+    assert(step_active() == 0);
 }
 
 static void battery(void)
@@ -206,6 +235,8 @@ int main(void)
     kyiv();
     phone_clock();
     battery();
+    sun();
+    walking();
     lift();
     step_init(0, 8000);
     assert(step_count() == 0 && step_goal() == 10000 && step_best() == 0);

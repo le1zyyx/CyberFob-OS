@@ -106,7 +106,7 @@ static void keep_now(void)
     profile_t *pr = what & KEEP_PROFILE ? malloc(sizeof *pr) : NULL;
     ui_lock();
     int privacy = phone_privacy(), face = shell_face(), timeout = shell_timeout(), mute = shell_muted(), theme = theme_index();
-    int light = bright, steps = step_count(), best = step_best(), day = step_day_key();
+    int light = bright, steps = step_count(), best = step_best(), day = step_day_key(), active = step_active();
     float vol = sound_level();
     weather_nvs_t w = weather;
     tools_keep_t tools;
@@ -128,6 +128,7 @@ static void keep_now(void)
         nvs_set_i16(h, "goal", (int16_t)10000);
         nvs_set_i16(h, "best", (int16_t)best);
         nvs_set_i32(h, "day", day);
+        nvs_set_i16(h, "active", (int16_t)active);
         nvs_set_i64(h, "epoch", clock_now());
     }
     if (pr) nvs_set_blob(h, "profile", pr, sizeof *pr);
@@ -174,7 +175,7 @@ static void settings_load(void)
     int64_t epoch = 0;
     if (nvs_open(NVS_NS, NVS_READONLY, &h) == ESP_OK) {
         int8_t face, privacy = phone_privacy(), alh = 7, alm = 0;
-        int16_t timeout = shell_timeout(), goal = 10000, best = 0;
+        int16_t timeout = shell_timeout(), goal = 10000, best = 0, active = 0;
         uint8_t b, mute = 0, vol = 50, aon = 0;
         int32_t steps = 0, day = 0;
         size_t n = sizeof profile;
@@ -188,6 +189,7 @@ static void settings_load(void)
         if (nvs_get_i16(h, "goal", &goal) == ESP_OK) step_set_goal(goal);
         step_set_goal(10000);
         if (nvs_get_i16(h, "best", &best) == ESP_OK) step_set_best(best);
+        if (nvs_get_i16(h, "active", &active) == ESP_OK) step_set_active(active);
         if (nvs_get_i32(h, "day", &day) == ESP_OK) step_set_day_key((int)day);
         if (nvs_get_i8(h, "alh", &alh) == ESP_OK && nvs_get_i8(h, "alm", &alm) == ESP_OK) {
             if (nvs_get_u8(h, "alon", &aon) == ESP_OK) tool_alarm_set(alh, alm, aon != 0); /* from before "tools" */

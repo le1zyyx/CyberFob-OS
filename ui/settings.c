@@ -74,11 +74,12 @@ void tool_display_close(void) { ds.silent = NULL; }
 
 #define PIC 233
 #define GAP 18
+#define PICKS 12 /* as many faces or themes at most */
 static struct {
-    lv_obj_t *strip, *item[TH_COUNT], *name, *use;
-    lv_draw_buf_t *pic[TH_COUNT];
+    lv_obj_t *strip, *item[PICKS], *name, *use;
+    lv_draw_buf_t *pic[PICKS];
     lv_timer_t *draw;
-    int kind[TH_COUNT], n, at, now; /* kind: the theme or the face of each */
+    int kind[PICKS], n, at, now; /* kind: the theme or the face of each */
 } pk;
 
 static const char *pick_name(int i) { return st.page == PAGE_THEME ? themes[pk.kind[i]].name : watch_face_name(pk.kind[i]); }
@@ -151,7 +152,7 @@ static void pick_open(lv_obj_t *scr)
     for (int i = 0; i < (theme ? TH_COUNT : watch_faces()); i++) {
         if (theme && themes[i].hidden) continue;
         if (i == (theme ? theme_index() : watch_face())) pk.now = pk.n;
-        pk.kind[pk.n++] = i;
+        if (pk.n < PICKS) pk.kind[pk.n++] = i;
     }
     pk.at = pk.now;
     lv_obj_set_style_bg_image_src(scr, NULL, 0); /* the pictures have plain corners */
@@ -186,7 +187,7 @@ static void pick_open(lv_obj_t *scr)
 static void pick_close(void)
 {
     if (pk.draw) lv_timer_delete(pk.draw), pk.draw = NULL;
-    for (int i = 0; i < TH_COUNT; i++) {
+    for (int i = 0; i < PICKS; i++) {
         if (!pk.pic[i]) continue;
         lv_image_set_src(pk.item[i], NULL);
         lv_draw_buf_destroy(pk.pic[i]), pk.pic[i] = NULL;

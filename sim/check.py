@@ -71,7 +71,8 @@ def check(name, cond, info=""):
 
 # ---------- the lists ----------
 lst = subprocess.run([sim, "--list"], check=True, capture_output=True, text=True).stdout
-check("five watchfaces", lst.splitlines()[0].split()[1:] == ["ultra", "matrix", "analog", "minimal", "sport"], lst)
+FACES = ["ultra", "matrix", "analog", "minimal", "sport", "california", "rings", "typograph", "modular", "solar"]
+check("ten watchfaces", lst.splitlines()[0].split()[1:] == FACES, lst)
 THEMES = (0, 2, 3, 4, 5, 7) # 1 and 6 were themes once
 check("six themes", len(lst.splitlines()[1].split()[1:]) == len(THEMES), lst)
 check("chimes are listed", len(lst.splitlines()[2:]) >= 8, lst)
@@ -82,7 +83,7 @@ check("logic: pedometer and generator", r.returncode == 0, r.stderr.strip())
 
 # ---------- watchfaces ----------
 faces, face_imgs = [], {}
-for f in range(5):
+for f in range(len(FACES)):
     img, st, _, _ = run(f"0:f{f}", 1.2, f"face{f}")
     p = ink(img)
     face_imgs[f] = digest(img)
@@ -90,7 +91,7 @@ for f in range(5):
     check(f"watchface {f} draws", len(p) > 300, len(p))
     check(f"watchface {f} inside the glass", spill(img) <= 40, spill(img))
     check(f"watchface {f} is the chosen one", st["face"] == str(f), st["face"])
-check("the five faces differ", len(set(face_imgs.values())) == 5, face_imgs)
+check("the faces differ", len(set(face_imgs.values())) == len(FACES), face_imgs)
 
 # ---------- themes ----------
 theme_imgs = {}
@@ -334,9 +335,9 @@ _, st, _, _ = run("0:J40 1:J41+ 1.5:J41", 2, "charge_off")
 check("unplugging closes it", st["screen"] == "watch", st)
 _, st, _, _ = run("0:J40 34:J41+", 35, "charge_wake", fps=10)
 check("plugging in wakes the screen", st["screen"] == "charging" and int(st["display"]) > 0, st)
-for f in range(5):
-    a, _, _, _ = run(f"0:f{f} 0.2:J41", 1, f"bolt_off{f}")
-    b, _, _, _ = run(f"0:f{f} 0.2:J41+ 0.4:d233,233 0.5:u", 1, f"bolt_on{f}")
+for f in range(len(FACES)):
+    a, _, _, _ = run(f"0:f{f} 0.2:J41", 2.5, f"bolt_off{f}")
+    b, _, _, _ = run(f"0:f{f} 0.2:J41+ 0.4:d233,233 0.5:u", 2.5, f"bolt_on{f}")
     check(f"watchface {f} shows that it charges", digest(a) != digest(b))
 _, st, _, _ = run("0:J16 1:J15", 2, "low")
 check("15% warns", st["screen"] == "low", st)
@@ -517,8 +518,8 @@ def clean(name, events, secs=1.2):
 for t in THEMES:
     good = [clean(f"theme {t} {a}", f"0:H{t} 0.1:V50 0.2:o{a}") for a in APPS]
     good += [clean(f"theme {t} {a} with a link", f"0:H{t} 0:L2 0:X2 0.2:o{a}") for a in ("remote", "camera", "music", "bt")]
-    good += [clean(f"theme {t} face {f}", f"0:H{t} 0.1:f{f}") for f in range(5)]
-    good += [clean(f"theme {t} face {f}, time not sure", f"0:H{t} 0.1:f{f} 0.2:t0") for f in range(5)]
+    good += [clean(f"theme {t} face {f}", f"0:H{t} 0.1:f{f}") for f in range(len(FACES))]
+    good += [clean(f"theme {t} face {f}, time not sure", f"0:H{t} 0.1:f{f} 0.2:t0") for f in range(len(FACES))]
     good += [clean(f"theme {t} calculator {s}", f"0:H{t} " + keys(s), 0.8 + 0.2 * len(s)) for s in ("7-9=", "7/0=", "9%")]
     good += [clean(f"theme {t} weather with data", f"0:H{t} 0:w-12 0.2:oweather"),
              clean(f"theme {t} stopwatch", f"0:H{t} 0.2:ostopwatch 0.5:P 0.8:P 1:P 1.2:P 1.4:P", 1.7),
@@ -547,12 +548,12 @@ fresh, _, _, _ = run("0:ocalc", 2.0, "calc_new")
 used, _, _, _ = run(keys("7-9C", "0:ocalc"), 2.0, "calc_c")
 check("calculator: C leaves the screen as new", digest(fresh) == digest(used))
 
-for f in (0, 2, 3, 4):
+for f in (0, 2, 3, 4, 5, 6, 7, 8, 9):
     a, _, _, _ = run(f"0:f{f} 0.5:t0", 2, f"sure0{f}")
     b, _, _, _ = run(f"0:f{f}", 2, f"sure1{f}")
     c, _, _, _ = run(f"0:f{f} 0.5:t0 1:t1", 2, f"sure2{f}")
     check(f"watchface {f}: warns after a power-off, until the first sync", digest(a) != digest(b) == digest(c))
-for f in (0, 2, 3, 4):
+for f in (0, 2, 3, 4, 5, 6, 7, 8, 9):
     a, _, _, _ = run(f"0:f{f} 0:H3", 4, f"theme_first{f}")
     b, _, _, _ = run(f"0:f{f} 1:H3", 4, f"theme_later{f}")
     c, st, _, _ = run(f"0:f{f} 0.3:P 1:H3 1.5:B", 4, f"theme_menu{f}")
@@ -572,6 +573,26 @@ a, _, _, _ = run("0:f0 0.5:d380,233 0.55:m330,233 0.6:m250,233 0.65:m60,233", 1,
 rain = sum(1 for x, y in ((x, y) for x in range(100, 460, 2) for y in range(330, 440, 2)) if a.convert("RGB").getpixel((x, y))[1] > 60)
 check("matrix: it already rains when it slides in", rain > 60, rain)
 
+for f in range(len(FACES)): # built at 00:00, 1 January 1970: the same hour and minute, another day
+    a, _, _, _ = run(f"0:T12 0:f{f}", 1.2, "midnight_a")
+    b, _, _, _ = run(f"0:T11.98 0:f{f} 0.1:T0.02", 1.2, "midnight_b")
+    if f != 1: check(f"{FACES[f]}: the right date at midnight", digest(a) == digest(b))
+def moves(name, f, a, b, secs=2):
+    x, y = run(f"0:f{f} {a}", secs, "mv_x")[0], run(f"0:f{f} {b}", secs, "mv_y")[0]
+    check(name, digest(x) != digest(y))
+def rim(t, secs): # the battery of Analog, at the bottom of the rim
+    return run(f"0:f2 0:T{t}", secs, "an_rim")[0].convert("RGB").crop((190, 427, 276, 463)).tobytes()
+clear = rim(1, 3)
+check("analog: no hand ever covers the battery", all(rim(t, s) == clear for t in (6.5, 6.5167, 5.4833) for s in (3, 28.5, 29.5)) # the long hand, then the thin one:
+      and all(rim(6.5 + 20 / 3600, s) == clear for s in (8, 9, 9.5, 10, 10.5, 11, 12)))
+x, y = (digest(run("0:f5", t, "hand")[0]) for t in (2.0, 2.2))
+check("california: the second hand moves within a second", x != y)
+moves("rings: steps", 6, "", "0.5:n3000")
+moves("rings: battery", 6, "", "0.5:J40")
+moves("rings: walking", 6, "", "0.5:y12 0.5:n1")
+moves("typograph: the line is the seconds", 7, "", "0.5:T0.005")
+moves("modular: weather when it comes", 8, "", "0.1:w-12")
+moves("solar: the sun goes on", 9, "", "0.5:T3")
 _, _, state, _ = run("0:oweather", 1.4, "weather_none")
 check("weather: no numbers without data", "has=0" in state, state)
 _, _, state, _ = run("0:w-12 0.2:oweather", 1.4, "weather_data")
@@ -593,6 +614,8 @@ for t in (0, 2, 7):
     b, _, _, _ = run(f"0:H{t} 0:f3 {SWIPE}", .68, "mv_b")
     c, _, _, _ = run(f"0:H{t} 0:f4", .68, "mv_c")
     check(f"theme {t}: half-way both faces show", len({digest(a), digest(b), digest(c)}) == 3)
+for f in range(5, 9):
+    same(f"a swipe from {FACES[f]} to {FACES[f + 1]}", f"0:H5 0:f{f} {SWIPE} 0.7:u", f"0:H5 0:f{f + 1}", 3.5)
 same("an app opened while another one comes in", "0:H2 0.5:ocalc 0.6:oqr", "0:H2 0.5:oqr")
 same("home while an app comes in", "0:H2 0.5:ocalc 0.6:B 0.65:B", "0:H2 0.5:P 1:B")
 a, _, _, _ = run(f"0:H2 0:f3 {SWIPE}", 2, "mv_a")

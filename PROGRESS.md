@@ -108,10 +108,15 @@ Tried and dropped: drawing in strips in internal RAM (analog 28 -> 55 ms), LVGL'
 - [ ] Device: iPhone 16 and MacBook Air M4
 
 ## Phase 7: Faces and themes - in the simulator, not on the watch yet
-- [x] Faces: Ultra (new, in place of Cyberpunk: seconds round the rim, battery, steps, next alarm), Matrix (real falling glyphs, dark behind the time), Analog (new: sunray dial, batons, two small dials, date), Minimal and Sport with large digits (`font_face_*`)
+- [x] Faces: Ultra (new, in place of Cyberpunk: seconds round the rim, battery, steps, next alarm), Matrix (real falling glyphs, dark behind the time), Analog (new: sunray dial, batons, steps, date, battery on the rim where no hand reaches it), Minimal and Sport with large digits (`font_face_*`)
 - [x] Page dots only for a moment after a swipe
 - [x] Themes: 6 in place of 8. Instrument is now Ultra, Nothing is now Silence, Slate is now Titanium; saved numbers still work. Matrix is soft green on black
 - [x] Fixed: the screen could stay on the old face after a swipe (`slide.c`); a clock set within the same second showed late
+- [x] Five more faces (`ui/faces.c`): California (cream dial in Titanium and Diagnostics, black in the others), Rings, Typograph, Modular (weather is empty until phase 8), Solar (`ui/sun.c`, no network)
+- [x] Own numerals for California and Typograph, drawn by `tools/numerals.py`
+- [x] Minutes of walking today (a minute with 60 steps or more, goal 30), kept in flash as `active`
+- [x] Fixed: a clock set to the same hour and minute of another day kept the old date; new weather waited for the next minute
+- [ ] Device: time to paint a new face, free PSRAM with all ten, California's second hand, minutes of walking on a real walk
 - [ ] `docs/index.html` and `docs/debug.html`: the new names, together with the next release
 - [ ] Device: how smooth Ultra, Matrix and Analog are, how readable they are in daylight
 - [ ] Decide on the honeycomb and carousel menus (they exist in `shell.c`, no theme uses them)

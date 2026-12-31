@@ -22,6 +22,7 @@ void shell_menu(void);                                  /* open the launcher fro
 void shell_home(void);                                  /* back to the watchface */
 void shell_updating(void);                              /* "Updating" over everything, held lit */
 int64_t shell_local_time(void);
+int64_t shell_utc(void);
 void shell_battery(int percent, int state);             /* BAT_* from battery.h */
 int shell_battery_state(void);
 bool shell_wants_gyro(void);                            /* the open app reads it; otherwise the host keeps it off */
@@ -30,6 +31,7 @@ const char *shell_battery_text(void);
 lv_draw_buf_t *shell_icon(int icon);
 int shell_steps(void);
 int shell_steps_goal(void);
+int shell_active(void); /* minutes of walking today */
 int shell_face(void);
 void shell_set_face(int i);
 void shell_set_timeout(int seconds);

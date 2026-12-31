@@ -2,7 +2,7 @@
 #include "power.h"
 #include <string.h>
 
-#define PAGES 8
+#define PAGES 12
 static slide_show_t show;
 static struct {
     bool on;

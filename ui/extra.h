@@ -47,6 +47,7 @@ void tool_display_open(lv_obj_t *scr);
 void tool_display_close(void);
 void tool_weather_open(lv_obj_t *scr);
 void tool_weather_close(void);
+bool tool_weather_now(int *temp, const char **sky); /* false: nothing has come yet */
 void tool_weather_set(int temp_c, int code, int hum, int wind_ms, const int *next_temp, const int *next_code, int n);
 void tool_alarm_get(int *h, int *m, bool *on); /* the first alarm, for the web panel */
 void tool_alarm_set(int h, int m, bool on);

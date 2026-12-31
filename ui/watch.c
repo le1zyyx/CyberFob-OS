@@ -1,7 +1,9 @@
-/* The five watchfaces. Each has its own letters and layout, the colours come from the theme. */
+/* The watchfaces: their pages, what they show, and the first five of them; the others are in faces.c.
+   Each has its own letters and layout, the colours come from the theme. */
 #include "watch.h"
 #include "battery.h"
 #include "extra.h"
+#include "faces.h"
 #include "game.h"
 #include "power.h"
 #include "shell.h"
@@ -14,7 +16,8 @@
 
 #define SCR 466
 #define CX (SCR / 2)
-#define FACES 5
+#define OWN 5 /* the faces of this file */
+#define FACES (OWN + FX_COUNT)
 #define PI 3.14159265f
 #define GREEN 0x30D158
 #define AMBER 0xFF9F0A
@@ -116,7 +119,7 @@ static void ray(lv_layer_t *l, int ox, int oy, float deg, float r0, float r1, in
 }
 
 /* redraw only the boxes along a ray, not the square around it */
-static void ray_dirty(lv_obj_t *o, float deg, float r0, float r1, int width)
+void fx_dirty_ray(lv_obj_t *o, float deg, float r0, float r1, int width)
 {
     float s = sinf(deg * PI / 180), c = -cosf(deg * PI / 180);
     int n = (int)((r1 - r0) / 50) + 1;
@@ -150,7 +153,7 @@ static void ultra_second(int sec)
     int was = w.ul.lit;
     if (sec == was) return;
     w.ul.lit = sec;
-    if (sec == was + 1) ray_dirty(w.ul.bezel, sec * 6.0f, 200, 226, 6);
+    if (sec == was + 1) fx_dirty_ray(w.ul.bezel, sec * 6.0f, 200, 226, 6);
     else lv_obj_invalidate(w.ul.bezel);
 }
 
@@ -327,10 +330,12 @@ static void analog_dial(void) /* the still part, drawn once into a picture */
     lv_layer_t l;
     lv_canvas_init_layer(w.an.dial, &l);
     for (int i = 0; i < 60; i++)
-        if (i % 5) ray(&l, CX, CX, i * 6.0f, 216, 225, 2, game_mix(th->text, th->bg, 55), LV_OPA_COVER);
+        if (i > 25 && i < 35) continue; /* the battery is there */
+        else if (i % 5) ray(&l, CX, CX, i * 6.0f, 216, 225, 2, game_mix(th->text, th->bg, 55), LV_OPA_COVER);
         else ray(&l, CX, CX, i * 6.0f, 213, 225, 4, th->accent, LV_OPA_COVER);
     uint32_t steel = game_mix(th->text, 0, 62);
-    for (int i = 0; i < 12; i++) { /* a bright baton with a darker edge; two at 12, a short one by the date */
+    for (int i = 0; i < 12; i++) { /* a bright baton with a darker edge; two at 12, a short one by the date, none over the battery */
+        if (i == 6) continue;
         float at = i * 30.0f, from = i == 3 ? 170 : 158;
         for (int k = i ? 0 : -1; k <= (i ? 0 : 1); k += 2) {
             float off = k * 3.1f;
@@ -342,7 +347,7 @@ static void analog_dial(void) /* the still part, drawn once into a picture */
     lv_canvas_finish_layer(w.an.dial, &l);
 }
 
-static const struct { float tail, stem, len; int width; } hand[3] = {{0, 26, 112, 15}, {0, 26, 178, 12}, {44, 0, 200, 3}}; /* hour, minute, second */
+static const struct { float tail, stem, len; int width; } hand[3] = {{0, 26, 112, 15}, {0, 26, 178, 12}, {44, 0, 190, 3}}; /* hour, minute, second: none of them reaches the battery */
 
 static void hand_draw(lv_layer_t *l, int ox, int oy, int i, float deg, bool shadow)
 {
@@ -376,23 +381,34 @@ static void analog_hands(lv_event_t *e)
     lv_draw_rect(l, &d, &(lv_area_t){ox - 2, oy - 2, ox + 2, oy + 2});
 }
 
+float watch_seconds(void) /* the clock counts whole seconds: between them runs the tick, and it never goes back */
+{
+    static int64_t from;
+    static uint32_t tick;
+    int64_t now = shell_local_time();
+    uint32_t ran = lv_tick_elaps(tick);
+    int64_t ahead = from + ran / 1000 - now;
+    if (ahead < 0 || ahead > 1 || (ahead == 1 && ran % 1000 > 200)) from = now, tick = lv_tick_get(), ran = 0;
+    return (float)((from + ran / 1000) % 60) + (float)(ran % 1000) / 1000;
+}
+
 static void analog_tick(void)
 {
     if (!w.an.hands) return;
     time_t now = (time_t)shell_local_time();
     struct tm tm;
     gmtime_r(&now, &tm);
-    int beat = tm.tm_sec * 8 + (int)(lv_tick_get() % 1000) / 125; /* eight steps a second, as a mechanical one */
+    int beat = (int)(watch_seconds() * 8); /* eight steps a second, as a mechanical one */
     int half = tm.tm_min * 2 + tm.tm_sec / 30;                    /* the long hands move twice a minute */
     hands_t was = w.an.at;
     w.an.at = (hands_t){(tm.tm_hour % 12) * 30 + half * .25f, half * 3.0f, beat * .75f};
     if (w.an.at.sec != was.sec) {
-        ray_dirty(w.an.hands, was.sec, -hand[2].tail, hand[2].len, 9);
-        ray_dirty(w.an.hands, w.an.at.sec, -hand[2].tail, hand[2].len, 9);
+        fx_dirty_ray(w.an.hands, was.sec, -hand[2].tail, hand[2].len, 9);
+        fx_dirty_ray(w.an.hands, w.an.at.sec, -hand[2].tail, hand[2].len, 9);
     }
     if (w.an.at.min == was.min && w.an.at.hour == was.hour) return;
     const float old[2] = {was.hour, was.min}, new[2] = {w.an.at.hour, w.an.at.min};
-    for (int i = 0; i < 2; i++) ray_dirty(w.an.hands, old[i], 0, hand[i].len, hand[i].width + 8), ray_dirty(w.an.hands, new[i], 0, hand[i].len, hand[i].width + 8);
+    for (int i = 0; i < 2; i++) fx_dirty_ray(w.an.hands, old[i], 0, hand[i].len, hand[i].width + 8), fx_dirty_ray(w.an.hands, new[i], 0, hand[i].len, hand[i].width + 8);
 }
 
 static void build_analog(lv_obj_t *t)
@@ -404,7 +420,8 @@ static void build_analog(lv_obj_t *t)
     lv_obj_set_style_border_width(box, 2, 0);
     lv_obj_set_style_border_color(box, lv_color_hex(game_mix(th->accent, 0, 60)), 0);
     w.an.day = label(box, SMALL, th->text, "", 0, 0);
-    w.an.bat = gauge(t, 88, 5, GREEN, -SUB_X, 0);
+    w.an.bat = (gauge_t){.ring = arc(t, 450, 6, GREEN, 62, 56, 0, 0), .num = label(t, SMALL, th->text, "", 0, 203)}; /* on the rim, where no hand goes */
+    lv_arc_set_mode(w.an.bat.ring, LV_ARC_MODE_REVERSE);
     w.an.steps = gauge(t, 88, 5, th->accent, 0, SUB_X);
     w.an.hands = layer(t, analog_hands);
 }
@@ -431,12 +448,17 @@ static void build_sport(lv_obj_t *t)
     w.sp.steps = label(t, SMALL, th->text, "", 0, 166);
 }
 
-static void (*const build[FACES])(lv_obj_t *) = {build_ultra, build_matrix, build_analog, build_minimal, build_sport};
+static void build(int i, lv_obj_t *page)
+{
+    static void (*const own[OWN])(lv_obj_t *) = {build_ultra, build_matrix, build_analog, build_minimal, build_sport};
+    if (i < OWN) own[i](page);
+    else fx_build(i - OWN, page);
+}
 int watch_faces(void) { return FACES; }
 const char *watch_face_name(int i)
 {
-    static const char *const names[FACES] = {"Ultra", "Matrix", "Analog", "Minimal", "Sport"};
-    return i >= 0 && i < FACES ? names[i] : "";
+    static const char *const names[OWN] = {"Ultra", "Matrix", "Analog", "Minimal", "Sport"};
+    return i < 0 ? "" : i < OWN ? names[i] : fx_name(i - OWN);
 }
 
 /* ---------- the pages ---------- */
@@ -454,6 +476,7 @@ static void face_tap(lv_event_t *e)
 static void dots(bool on) /* which page it is: only for a moment after a swipe */
 {
     if (on) w.dots_at = lv_tick_get();
+    if (w.an.bat.num) lv_obj_set_flag(w.an.bat.num, LV_OBJ_FLAG_HIDDEN, on); /* they lie on the same place */
     for (int i = 0; i < FACES; i++) {
         lv_obj_set_flag(w.dot[i], LV_OBJ_FLAG_HIDDEN, !on);
         lv_obj_set_style_bg_color(w.dot[i], lv_color_hex(i == w.face ? th->text : game_mix(th->text, th->bg, 35)), 0);
@@ -479,7 +502,7 @@ static void build_faces(void)
     for (int i = 0; i < FACES; i++) {
         th_screen(w.tile[i]); /* a page has its own background: it moves as a picture */
         lv_obj_set_style_bg_image_src(w.tile[i], NULL, 0);
-        build[i](w.tile[i]);
+        build(i, w.tile[i]);
         lv_obj_remove_flag(w.tile[i], LV_OBJ_FLAG_SCROLLABLE);
         lv_obj_set_scrollbar_mode(w.tile[i], LV_SCROLLBAR_MODE_OFF);
         lv_obj_add_flag(w.tile[i], LV_OBJ_FLAG_CLICKABLE);
@@ -535,13 +558,15 @@ static void tick(lv_timer_t *t)
     if (!lv_obj_has_flag(w.dot[0], LV_OBJ_FLAG_HIDDEN) && lv_tick_elaps(w.dots_at) > DOTS_MS) dots(false);
     lv_obj_t *a = lv_tileview_get_tile_active(w.tv);
     if (a == w.tile[FACE_ANALOG]) analog_tick();
+    for (int i = 0; i < FACES; i++)
+        if (a == w.tile[i]) fx_tick(i - OWN, lv_tick_elaps(w.dots_at) > DOTS_MS);
     if (a == w.tile[FACE_MATRIX] && (++w.frame % 3) == 0) rain_step();
     watch_update();
 }
 
 void watch_refresh(void) { w.last_min = -1; watch_update(); }
 
-static void short_num(char *out, size_t n, int v) /* 842, 6.4k, 12k */
+void fx_short(char *out, size_t n, int v) /* 842, 6.4k, 12k */
 {
     if (v < 1000) snprintf(out, n, "%d", v);
     else if (v < 10000) snprintf(out, n, "%d.%dk", v / 1000, v / 100 % 10);
@@ -563,9 +588,10 @@ void watch_update(void)
     if (now == w.last_time && w.last_min >= 0 && shell_steps() == w.last_steps && shell_battery_level(NULL) == w.last_bat && shell_battery_state() == w.last_power) return;
     w.last_time = now;
     if (w.ul.bezel) ultra_second(tm.tm_sec);
+    fx_second(tm.tm_sec);
     analog_tick(); /* also when it is not shown: a swipe starts with a picture of it */
-    int min = tm.tm_hour * 60 + tm.tm_min, steps = shell_steps(), bat = shell_battery_level(NULL), power = shell_battery_state();
-    int ah = 0, am = 0, alarm = alarms_next(&ah, &am) < 0 ? -2 : ah * 60 + am;
+    int min = (int)(now / 60), steps = shell_steps(), bat = shell_battery_level(NULL), power = shell_battery_state();
+    int ah = 0, am = 0, wait = alarms_next(&ah, &am), alarm = wait < 0 ? -2 : ah * 60 + am;
     if (min == w.last_min && steps == w.last_steps && bat == w.last_bat && power == w.last_power && alarm == w.last_alarm) return;
     w.last_min = min, w.last_steps = steps, w.last_bat = bat, w.last_power = power, w.last_alarm = alarm;
 
@@ -579,6 +605,11 @@ void watch_update(void)
     if (sure) snprintf(date, sizeof date, "%s %d %s", WD[tm.tm_wday], tm.tm_mday, MON[tm.tm_mon]);
     else snprintf(date, sizeof date, "Time may be wrong");
 
+    fx_news_t news = {.tm = tm, .utc = shell_utc(), .sure = sure, .plugged = plugged, .bat = bat, .bat_ink = bat_ink, .steps = steps, .goal = goal,
+                      .active = shell_active(), .alarm_in = wait, .alarm_h = ah, .alarm_m = am};
+    snprintf(news.date, sizeof news.date, "%s", date);
+    snprintf(news.charge, sizeof news.charge, "%s", charge);
+    fx_news(&news);
     if (w.ul.time) {
         lv_label_set_text(w.ul.time, hm);
         lv_label_set_text(w.ul.date, date);
@@ -587,7 +618,7 @@ void watch_update(void)
         lv_label_set_text(w.ul.bat.num, s);
         lv_arc_set_value(w.ul.bat.ring, LV_MAX(bat, 0));
         gauge_ink(&w.ul.bat, bat_ink);
-        short_num(num, sizeof num, steps);
+        fx_short(num, sizeof num, steps);
         lv_label_set_text(w.ul.steps.num, num);
         lv_arc_set_value(w.ul.steps.ring, part);
         if (alarm < 0) lv_label_set_text(w.ul.alarm.num, "Off");
@@ -603,10 +634,10 @@ void watch_update(void)
         lv_label_set_text(w.an.note, sure ? "" : date);
         lv_label_set_text_fmt(w.an.day, "%s %d", WD[tm.tm_wday], tm.tm_mday);
         if (bat < 0) lv_label_set_text(w.an.bat.num, "--");
-        else lv_label_set_text_fmt(w.an.bat.num, "%d%s", bat, plugged ? LV_SYMBOL_CHARGE : "%");
+        else lv_label_set_text(w.an.bat.num, charge);
         lv_arc_set_value(w.an.bat.ring, LV_MAX(bat, 0));
         gauge_ink(&w.an.bat, bat_ink);
-        short_num(num, sizeof num, steps);
+        fx_short(num, sizeof num, steps);
         lv_label_set_text(w.an.steps.num, num);
         lv_arc_set_value(w.an.steps.ring, part);
     }
@@ -638,6 +669,7 @@ void watch_rebuild(void)
     if (w.timer) lv_timer_delete(w.timer), w.timer = NULL;
     for (int i = 0; i < FACES; i++) lv_obj_delete(w.dot[i]);
     lv_obj_delete(w.tv);
+    fx_drop();
     if (w.mx.buf) lv_draw_buf_destroy(w.mx.buf);
     if (w.an.buf) lv_draw_buf_destroy(w.an.buf);
     w.tv = NULL;
@@ -653,17 +685,19 @@ void watch_picture(int face, int theme, lv_draw_buf_t *out)
     if (!full) { lv_draw_buf_clear(out, NULL); return; }
     real = w;
     memset(&w, 0, sizeof w); /* a face of its own, beside the live ones */
+    fx_aside(true);
     forget();
     theme_select(theme);
     lv_obj_t *page = w.tv = lv_obj_create(NULL);
     th_screen(page);
     lv_obj_set_style_bg_image_src(page, NULL, 0);
-    build[face](page);
+    build(face, page);
     watch_update();
     lv_snapshot_take_to_draw_buf(page, LV_COLOR_FORMAT_RGB565, full);
     theme_select(was);
     th_screen(page); /* the dot grid is one for all: draw this theme's again */
     lv_obj_delete(page);
+    fx_aside(false);
     if (w.mx.buf) lv_draw_buf_destroy(w.mx.buf);
     if (w.an.buf) lv_draw_buf_destroy(w.an.buf);
     bool rained = w.mx.buf != NULL;

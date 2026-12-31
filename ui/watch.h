@@ -1,4 +1,4 @@
-/* The home screen: five watchfaces, swiped horizontally; a tap opens the launcher. */
+/* The home screen: watchfaces, swiped horizontally; a tap opens the launcher. */
 #pragma once
 #include "lvgl.h"
 
