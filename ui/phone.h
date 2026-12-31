@@ -61,6 +61,7 @@ enum { HOST_OFF, HOST_PAIRING, HOST_ON };
 enum { HOST_NEXT, HOST_PREV, /* the page keys: the next slide, the one before */
        HOST_CLICK, HOST_MOVE,  /* the mouse: HOST_MOVE carries dx, dy in px */
        HOST_DOWN, HOST_UP,     /* the left button held (a drag: windows, files, a selection) and let go */
+       HOST_RIGHT,             /* a click of the right button */
        HOST_SCROLL,            /* dy wheel notches, > 0: the page goes down */
        HOST_PLAY_PAUSE, HOST_TRACK_NEXT, HOST_TRACK_PREV, HOST_VOL_UP, HOST_VOL_DOWN, /* media keys */
        HOST_COMBO,             /* dx: HID modifier bits, dy: HID usage: a keyboard shortcut */
@@ -92,6 +93,7 @@ void phone_on_privacy(void (*cb)(int mode)); /* the host keeps the choice */
 void phone_remote_open(lv_obj_t *scr);
 void phone_remote_close(void);
 bool phone_remote_button(int id);
+bool phone_remote_back(void); /* a swipe down is a move of the pointer, unless it starts at the top */
 void phone_remote_button_up(int id); /* the bottom key let go: a short press turns back, a long one was scrolling */
 void phone_remote_imu(float ax, float ay, float az, float dt);   /* g: which way is up, for the pointer */
 void phone_remote_gyro(float gx, float gy, float gz, float dt); /* deg/s, device axes (see imu.h) */

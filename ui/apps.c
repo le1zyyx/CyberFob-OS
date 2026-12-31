@@ -517,7 +517,7 @@ const app_t apps[] = {
     {.id = "display", .name = "Display", .icon = ICON_WHEEL, .color = 0xFF9F0A, .open = tool_display_open, .close = tool_display_close},
     {.id = "weather", .name = "Weather", .icon = ICON_COMPASS, .color = 0x0A84FF, .open = tool_weather_open, .close = tool_weather_close},
     {.id = "remote", .name = "Remote", .icon = ICON_REMOTE, .color = 0x5E5CE6, .open = phone_remote_open, .close = phone_remote_close,
-     .button = phone_remote_button, .button_up = phone_remote_button_up, .imu = phone_remote_imu, .gyro = phone_remote_gyro, .awake = 300},
+     .button = phone_remote_button, .button_up = phone_remote_button_up, .back = phone_remote_back, .imu = phone_remote_imu, .gyro = phone_remote_gyro, .awake = 300},
     {.id = "camera", .name = "Camera", .icon = ICON_CAMERA, .color = 0x30D158, .open = phone_camera_open, .close = phone_camera_close,
      .button = phone_camera_button, .awake = 300},
     {.id = "music", .name = "Music", .icon = ICON_MUSIC, .color = 0xFF375F, .open = phone_music_open, .close = phone_music_close,

@@ -130,6 +130,35 @@ def tap(t, x, y, hold=0.05):
     return f" {t:.2f}:d{x},{y} {t + hold:.2f}:u"
 def swipe(t, dx, dy, x=233, y=233):
     return f" {t:.2f}:d{x},{y} {t + 0.05:.2f}:m{x + dx // 3},{y + dy // 3} {t + 0.1:.2f}:m{x + dx},{y + dy} {t + 0.15:.2f}:u"
+# the remote: the finger as on a touchpad, then the hand in the air
+def slide(t, x, y, dx, dy, sec=0.3):
+    n = max(2, int(sec / 0.05))
+    return f" {t:.2f}:d{x},{y}" + "".join(f" {t + sec * k / n:.2f}:m{x + dx * k // n},{y + dy * k // n}" for k in range(1, n + 1)) + f" {t + sec + 0.05:.2f}:u"
+R = "0:X2 0:oremote"
+AIR = R + tap(0.3, 233, 370)
+def rem(ev, secs=2): return run(ev, secs, "remote_x")[1]
+quick, slow = rem(R + slide(0.5, 150, 233, 150, 0, 0.2)), rem(R + slide(0.5, 150, 233, 150, 0, 1.2))
+check("pad: the pointer follows the finger, a quick one goes further", int(quick["mx"]) > int(slow["mx"]) * 1.3 and int(slow["mx"]) > 60 and quick["clicks"] == "0", (quick, slow))
+st = rem(R + slide(0.5, 233, 200, 0, 140))
+check("pad: a slide down moves the pointer and does not leave", st["screen"] == "remote" and int(st["my"]) > 60, st)
+st = rem(R + slide(0.5, 233, 20, 0, 160))
+check("remote: a swipe down from the top leaves", st["screen"] == "menu", st)
+st = rem(R + tap(0.5, 233, 233))
+check("pad: a tap clicks once", (st["clicks"], st["rights"], st["mx"]) == ("1", "0", "0"), st)
+st = rem(R + tap(0.5, 233, 233) + tap(0.7, 233, 233))
+check("pad: two taps click twice", st["clicks"] == "2", st)
+st = rem(R + tap(0.5, 233, 233, 0.7))
+check("pad: held still and let go is the right button", (st["clicks"], st["rights"]) == ("0", "1"), st)
+HELD = " 0.5:d200,233 1.1:m215,233 1.2:m240,233 1.3:m270,233"
+on, off = rem(R + HELD, 1.4), rem(R + HELD + " 1.4:u")
+check("pad: held, then moved is a drag", (on["drags"], on["held"], off["held"], off["rights"], off["clicks"]) == ("1", "1", "0", "0", "0") and int(off["mx"]) > 20, (on, off))
+st = rem(R + slide(0.5, 410, 300, 0, -140))
+check("pad: the right side scrolls and the pointer stays", int(st["scroll"]) > 3 and st["mx"] == "0" and st["my"] == "0", st)
+st = rem(AIR + " 0.6:g0,-40,0 0.8:d233,233 1.6:u")
+check("air: the pointer follows the hand", int(st["mx"]) > 100 and st["clicks"] == "0", st)
+st = rem(AIR + " 0.6:g0,-15,0 0.8:d233,233 0.88:u")
+check("air: a tap does not shift the pointer", st["mx"] == "0" and st["clicks"] == "1", st)
+
 # Find iPhone: only the iPhone plays, Stop works at once, the volume comes back
 _, _, state, _ = run("0:L2 0:X2 0:ofind" + tap(0.5, 233, 220), 5, "find_on")
 check("find: it plays and gets louder", word(state, "on") == "1" and word(state, "playing") == "1" and float(word(state, "vol")) > 0.9, state)

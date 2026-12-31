@@ -534,7 +534,7 @@ static void sensors_task(void *arg)
     int boot_prev = 1, last_day = -1;
     float mic_peak = 0;
     for (;;) {
-        nap(20, 50);
+        nap(gyro ? 10 : 20, 50); /* the pointer follows the hand: twice as often */
         int64_t now = esp_timer_get_time();
         float dt = (now - last) / 1e6f, a[3], g[3];
         last = now;

@@ -1102,14 +1102,23 @@ bool phone_camera_button(int id)
 
 /* ================= the remote: slides, a pointer and scrolling for a computer ================= */
 /* The side buttons turn the slides (page keys); holding the bottom one scrolls: raise the fob and the page goes down, lower
-   it and it comes back, as a touchpad does. A finger held on the screen lets the pointer follow the hand (the
-   gyroscope), a tap clicks. Swipe down to leave, as from any app. */
+   it and it comes back, as a touchpad does. Two ways to lead the pointer, the key at the bottom switches:
+   Pad: the finger slides, faster goes further; the right side scrolls; a tap clicks; held still, then let go: the right
+   button; held still, then moved: a drag.
+   Air: a finger held on the screen lets the pointer follow the hand (the gyroscope), a tap clicks.
+   Swipe down from the top to leave. */
 
-#define RM_GAIN 16.0f   /* pointer px per degree the hand turns */
+#define RM_GAIN 10.0f   /* pointer px per degree the hand turns slowly */
+#define RM_GAIN_MORE 16.0f /* and what a quick turn adds */
+#define RM_HOLDOFF_MS 120 /* a tap shakes the hand: the pointer waits this long, unless the hand really goes */
+#define RM_SIDE 368     /* the pad scrolls from here to the right */
+#define RM_NOTCH 14.0f  /* px of a finger for one notch of the wheel */
+#define RM_STILL 8      /* px a resting finger may roll */
+#define RM_LONG_MS 450
 #define RM_SCROLL 0.6f  /* wheel notches per degree the hand tips while the bottom key is held */
 #define RM_DEAD 1.5f    /* deg/s: slower is the hand's tremor and the gyroscope's drift */
 #define RM_TAP_MS 250   /* a touch shorter than this is a click */
-#define RM_DOUBLE_MS 300 /* a second touch this soon after a tap: a double click, or held, a drag */
+#define RM_DOUBLE_MS 220 /* a second touch this soon after a tap: a double click, or held, a drag */
 #define RM_HOLD_MS 300  /* the bottom key held longer scrolls instead of turning back */
 enum { RM_IDLE, RM_POINTER, RM_SCROLLING };
 static struct {
@@ -1118,9 +1127,15 @@ static struct {
     lv_timer_t *flash_t, *click_t; /* click_t: a tap's click, held back in case a second touch makes it a drag */
     float bias[3], up[3], fx, fy, sy; /* the gyroscope's drift, where up is (device axes), fractions of a px and a notch */
     bool has_up, down, key, scrolling; /* a finger on the glass, the bottom key down, and held long enough to scroll */
+    lv_point_t from, at;               /* the pad: where the finger came down and was last */
+    uint32_t moved_at;
+    float speed, vx, vy;               /* the finger's, px a ms; the hand's turn, smoothed */
+    bool moved, held, side;            /* it left its place; it rested long enough; it came down on the scrolling side */
+    lv_obj_t *mode, *hint, *rail;
     bool second, dragging;             /* this touch came right after a tap; the button is held for it */
     uint32_t down_at, key_at;
 } rm;
+static bool rm_air; /* the way chosen, until a restart */
 
 void phone_on_host(void (*cb)(int, int, int)) { ph.host_cb = cb; }
 
@@ -1160,7 +1175,7 @@ static void rm_pad(int mode) /* RM_*: the pad lights while the hand leads the po
     } else {
         lv_obj_set_style_border_color(rm.pad, lv_color_hex(on ? th->accent : th->faint), 0);
     }
-    lv_label_set_text(rm.pad_text, th_label(mode == RM_POINTER ? "Pointer" : mode == RM_SCROLLING ? "Scroll" : "Hold to\npoint"));
+    lv_label_set_text(rm.pad_text, th_label(mode == RM_POINTER ? "Pointer" : mode == RM_SCROLLING ? "Scroll" : rm_air ? "Hold to\npoint" : "Slide to\nmove"));
 }
 
 static void rm_click_now(lv_timer_t *t) /* no second touch came: it was a plain click */
@@ -1175,16 +1190,64 @@ static void rm_drag(bool on)
     if (rm.dragging == on) return;
     rm.dragging = on;
     host_send(on ? HOST_DOWN : HOST_UP, 0, 0);
-    lv_label_set_text(rm.pad_text, th_label(on ? "Drag" : rm.down ? "Pointer" : "Hold to\npoint"));
+    lv_label_set_text(rm.pad_text, th_label(on ? "Drag" : rm.down ? "Pointer" : rm_air ? "Hold to\npoint" : "Slide to\nmove"));
 }
 
-/* tap: a click (a moment late: a second touch may follow); tap twice: a double click; tap, then touch and hold:
+static void rm_finger(lv_event_code_t code, int x, int y) /* the pad */
+{
+    if (code == LV_EVENT_PRESSED) {
+        rm.down = true, rm.down_at = rm.moved_at = lv_tick_get(), rm.from = rm.at = (lv_point_t){x, y};
+        rm.fx = rm.fy = rm.sy = rm.speed = 0, rm.moved = rm.held = false, rm.side = x >= RM_SIDE;
+        rm_pad(rm.side ? RM_SCROLLING : RM_POINTER);
+        return;
+    }
+    if (!rm.down) return;
+    if (code != LV_EVENT_PRESSING) {
+        bool tap = code == LV_EVENT_RELEASED && !rm.moved && !rm.side;
+        rm.down = false;
+        rm_pad(RM_IDLE);
+        if (rm.dragging) rm_drag(false), rm_flash("Dropped");
+        else if (tap && rm.held) host_send(HOST_RIGHT, 0, 0), rm_flash("Right click");
+        else if (tap) host_send(HOST_CLICK, 0, 0), rm_flash("Click"); /* at once; two of them are a double click */
+        return;
+    }
+    if (!rm.moved) {
+        if (abs(x - rm.from.x) < RM_STILL && abs(y - rm.from.y) < RM_STILL) {
+            if (!rm.held && !rm.side && lv_tick_elaps(rm.down_at) >= RM_LONG_MS) rm.held = true, lv_label_set_text(rm.pad_text, th_label("Let go: menu\nMove: drag"));
+            return;
+        }
+        rm.moved = true, rm.at = (lv_point_t){x, y}, rm.moved_at = lv_tick_get(); /* from here on: no jump */
+        if (rm.held) rm_drag(true);
+        return;
+    }
+    int dx = x - rm.at.x, dy = y - rm.at.y;
+    if (!dx && !dy) return;
+    float ms = (float)LV_CLAMP(8, lv_tick_elaps(rm.moved_at), 60);
+    rm.at = (lv_point_t){x, y}, rm.moved_at = lv_tick_get();
+    if (rm.side) { /* the page follows the finger */
+        rm.sy -= (float)dy / RM_NOTCH;
+        int n = (int)rm.sy;
+        if (n) host_send(HOST_SCROLL, 0, n), rm.sy -= (float)n;
+        return;
+    }
+    rm.speed += (hypotf((float)dx, (float)dy) / ms - rm.speed) * 0.5f;
+    float gain = fminf(0.8f + 1.8f * rm.speed, 3.5f); /* slow: exact; quick: across the whole desktop */
+    rm.fx += (float)dx * gain, rm.fy += (float)dy * gain;
+    dx = (int)rm.fx, dy = (int)rm.fy;
+    if (dx || dy) host_send(HOST_MOVE, dx, dy), rm.fx -= (float)dx, rm.fy -= (float)dy;
+}
+
+/* Air. tap: a click (a moment late: a second touch may follow); tap twice: a double click; tap, then touch and hold:
    the button stays down while the hand moves the pointer, and lets go with the finger - drag a window, files */
 static void rm_touch(lv_event_t *e)
 {
     lv_event_code_t code = lv_event_get_code(e);
+    lv_point_t p;
+    lv_indev_get_point(lv_indev_active(), &p);
+    if (code == LV_EVENT_PRESSED) rm.from = p;
+    if (!rm_air) { rm_finger(code, p.x, p.y); return; }
     if (code == LV_EVENT_PRESSED) {
-        rm.down = true, rm.down_at = lv_tick_get(), rm.fx = rm.fy = 0;
+        rm.down = true, rm.down_at = lv_tick_get(), rm.fx = rm.fy = rm.vx = rm.vy = 0;
         rm.second = rm.click_t != NULL;
         if (rm.click_t) lv_timer_delete(rm.click_t), rm.click_t = NULL;
         if (!rm.scrolling) rm_pad(RM_POINTER);
@@ -1217,6 +1280,7 @@ void phone_remote_gyro(float gx, float gy, float gz, float dt)
         }
         return;
     }
+    if (!rm_air && !rm.scrolling) return; /* the finger leads */
     /* turning about the vertical moves the pointer sideways, tipping about the horizontal "right" moves it up and down,
        however the hand holds it: upright facing you, or flat in the palm */
     float u[3] = {0, 1, 0}, n = sqrtf(rm.up[0] * rm.up[0] + rm.up[1] * rm.up[1] + rm.up[2] * rm.up[2]);
@@ -1225,8 +1289,8 @@ void phone_remote_gyro(float gx, float gy, float gz, float dt)
     if (fabsf(u[0]) > 0.9f) r[0] = 0, r[1] = -u[0], r[2] = 0;   /* on its side: x points up, take the screen's y */
     float m = sqrtf(r[0] * r[0] + r[1] * r[1] + r[2] * r[2]);
     float yaw = w[0] * u[0] + w[1] * u[1] + w[2] * u[2], pitch = (w[0] * r[0] + w[1] * r[1] + w[2] * r[2]) / m;
-    if (fabsf(yaw) < RM_DEAD) yaw = 0;
-    if (fabsf(pitch) < RM_DEAD) pitch = 0;
+    float turn = hypotf(yaw, pitch), rest = turn > RM_DEAD ? (turn - RM_DEAD) / turn : 0; /* both ways alike: a slow slant stays a slant */
+    yaw *= rest, pitch *= rest;
     if (rm.scrolling) { /* raised (tipped back), the page goes down: the content follows the hand */
         rm.sy += pitch * RM_SCROLL * dt;
         int n = (int)rm.sy;
@@ -1234,10 +1298,25 @@ void phone_remote_gyro(float gx, float gy, float gz, float dt)
         return;
     }
     if (rm.down && rm.second && !rm.dragging && lv_tick_elaps(rm.down_at) >= RM_TAP_MS) rm_drag(true); /* tapped, then held */
-    rm.fx += -yaw * RM_GAIN * dt, rm.fy += -pitch * RM_GAIN * dt; /* right-handed: turning right is negative about up */
+    if (lv_tick_elaps(rm.down_at) < RM_HOLDOFF_MS && turn < 40) return;
+    float k = turn > 60 ? 1 : dt / (dt + 0.05f * (1 - turn / 60)); /* slow: the tremor goes; quick: no lag */
+    rm.vx += (yaw - rm.vx) * k, rm.vy += (pitch - rm.vy) * k;
+    float gain = RM_GAIN + RM_GAIN_MORE * LV_CLAMP(0, (turn - 10) / 140, 1);
+    rm.fx += -rm.vx * gain * dt, rm.fy += -rm.vy * gain * dt; /* right-handed: turning right is negative about up */
     int dx = (int)rm.fx, dy = (int)rm.fy;
     if (dx || dy) host_send(HOST_MOVE, dx, dy), rm.fx -= dx, rm.fy -= dy;
 }
+
+static void rm_words(void)
+{
+    lv_label_set_text(lv_obj_get_child(rm.mode, 0), th_label(rm_air ? LV_SYMBOL_REFRESH " Air" : LV_SYMBOL_REFRESH " Pad"));
+    if (rm.hint) lv_label_set_text(rm.hint, th_label(rm_air ? "Low key: scroll" : "Scroll at right"));
+    lv_obj_set_flag(rm.rail, LV_OBJ_FLAG_HIDDEN, rm_air);
+    rm_pad(RM_IDLE);
+}
+static void rm_switch(lv_event_t *e) { (void)e; rm_air = !rm_air; rm_words(); }
+
+bool phone_remote_back(void) { return ph.host == HOST_ON && rm.scr && rm.from.y > 90; }
 
 void phone_remote_open(lv_obj_t *scr)
 {
@@ -1275,11 +1354,14 @@ void phone_remote_open(lv_obj_t *scr)
     rm.pad_text = th_text_at(scr, th->small, th->dim, "", -1, SCR / 2 - 30);
     lv_obj_set_style_text_align(rm.pad_text, LV_TEXT_ALIGN_CENTER, 0);
     rm.flash = th_text_at(scr, th->body, th->text, "", -1, SCR / 2 + 30);
-    rm_pad(RM_IDLE);
-    if (TH_TERMINAL) footer(scr, TH_UP " Next   " TH_DOWN " Back", 404), th_text_at(scr, th->tiny, th->dim, "Hold bottom: scroll", -1, 372);
-    else lv_obj_set_style_text_line_space(th_text_at(scr, th->tiny, th->dim, "Buttons: next / back\nHold bottom: scroll", -1, 366), 4, 0);
+    rm.rail = th_box(scr, 432, SCR / 2 - 70, 5, 140, 3, th->faint); /* the scrolling side */
+    rm.mode = th_key(scr, SCR / 2 - 70, 342, 140, 50, th->small, "", th->panel, th->text, rm_switch, NULL);
+    if (TH_TERMINAL) footer(scr, TH_UP " Next   " TH_DOWN " Back", 404);
+    else rm.hint = th_text_at(scr, th->tiny, th->dim, "", -1, 397);
+    rm_words();
     lv_obj_add_flag(scr, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_add_event_cb(scr, rm_touch, LV_EVENT_PRESSED, NULL);
+    lv_obj_add_event_cb(scr, rm_touch, LV_EVENT_PRESSING, NULL);
     lv_obj_add_event_cb(scr, rm_touch, LV_EVENT_RELEASED, NULL);
     lv_obj_add_event_cb(scr, rm_touch, LV_EVENT_PRESS_LOST, NULL);
 }

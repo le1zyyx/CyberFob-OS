@@ -706,6 +706,7 @@ static void host_cmd(int what, int dx, int dy) /* from the UI: the remote, the m
     case HOST_NEXT: press_key(0x4E); break; /* Page Down: the next slide in Keynote, PowerPoint, Google Slides, a PDF, a page */
     case HOST_PREV: press_key(0x4B); break; /* Page Up */
     case HOST_CLICK: mouse(1, 0, 0, 0), mouse(0, 0, 0, 0); break;
+    case HOST_RIGHT: mouse(2, 0, 0, 0), mouse(0, 0, 0, 0); break;
     case HOST_DOWN: held = 1, mouse(held, 0, 0, 0); break; /* a drag: every move below carries the button */
     case HOST_UP: held = 0, mouse(held, 0, 0, 0); break;
     case HOST_SCROLL:
@@ -1068,18 +1069,21 @@ static bool up, dark; /* the host started; the screen is off */
 /* Lit, a link answers at once. Dark, it stays (messages, calls and the exact time still come) but our radio listens only
    every 1.8 s. Both within Apple's rules for accessories: interval max * (latency + 1) <= 2 s, three of those < timeout. */
 static const struct ble_gap_upd_params QUICK = {.itvl_min = 24, .itvl_max = 40, .latency = 4, .supervision_timeout = 400},
+                                       /* a computer's pointer: 66 moves a second, and at rest the radio still skips 20 of 21 */
+                                       POINTER = {.itvl_min = 12, .itvl_max = 12, .latency = 20, .supervision_timeout = 300},
                                        SLOW = {.itvl_min = 120, .itvl_max = 144, .latency = 9, .supervision_timeout = 600};
 static struct ble_npl_callout tune_timer;
 static int tune_left;
 static void tune(struct ble_npl_event *ev)
 {
     (void)ev;
-    const struct ble_gap_upd_params *p = dark ? &SLOW : &QUICK;
     const uint16_t cs[] = {b.ready ? b.conn : BLE_HS_CONN_HANDLE_NONE, host_conn}; /* not while we look round the phone: it would take a minute */
     bool more = false;
     for (int i = 0; i < 2; i++) {
         struct ble_gap_conn_desc d;
         if (cs[i] == BLE_HS_CONN_HANDLE_NONE || ble_gap_conn_find(cs[i], &d)) continue;
+        const struct ble_gap_upd_params *p = dark ? &SLOW : i ? &POINTER : &QUICK;
+        if (i && !dark && d.conn_itvl <= p->itvl_max) continue; /* a Mac chooses 15 ms itself */
         if (d.conn_latency == p->latency && d.conn_itvl >= p->itvl_min && d.conn_itvl <= p->itvl_max) continue;
         ble_gap_update_params(cs[i], p);
         more = true;

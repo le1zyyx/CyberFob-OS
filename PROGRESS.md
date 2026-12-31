@@ -114,7 +114,8 @@ Tried and dropped: drawing in strips in internal RAM (analog 28 -> 55 ms), LVGL'
 - [ ] Open: after a restart of the watch the iPhone came back within 4 s, hung up before encryption (reason 19) and gave up. Likely it still held the old link (6 s). The watch now stays quiet for 8 s after a start and lets a known phone encrypt first. Not proven with the iPhone yet
 - [ ] Device: a night with the iPhone connected: battery and clock
 - [ ] Debug service: only for paired devices
-- [ ] Remote: faster interval and gyro reads, smoothing, acceleration, touchpad mode
+- [x] Remote: a touchpad mode (slide, tap, hold for the right button or a drag, the right side scrolls) next to the air mouse; both speed up with the hand, the air one is smoothed. The watch slowed the Mac's own 15 ms link to 50 ms, now it leaves it; the gyroscope is read twice as often
+- [ ] Device: how the pointer feels under a real finger and hand
 - [ ] Camera and music with iPhone
 - [x] Find iPhone: only the iPhone plays, a step louder each time; Stop, leaving the app, a pause on the iPhone or 30 s end it and bring the volume back. Before, it toggled play and volume on the Mac too and had no Stop
 - [ ] Device: Find iPhone with the real iPhone

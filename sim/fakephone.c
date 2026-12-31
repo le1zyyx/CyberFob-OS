@@ -25,7 +25,7 @@ static struct {
     uint32_t at;
     const char *last;
     int host;                          /* the fake computer: HOST_* */
-    int nexts, prevs, clicks, mx, my, moves, scroll, drags, held; /* what the remote sent it */
+    int nexts, prevs, clicks, rights, mx, my, moves, scroll, drags, held; /* what the remote sent it */
     const char *media;                 /* the last media key */
 } fp = {.vol = 0.5f, .last = ""};
 
@@ -75,6 +75,7 @@ static void on_host(int what, int dx, int dy)
     if (what == HOST_NEXT) fp.nexts++;
     else if (what == HOST_PREV) fp.prevs++;
     else if (what == HOST_CLICK) fp.clicks++;
+    else if (what == HOST_RIGHT) fp.rights++;
     else if (what == HOST_DOWN) fp.drags++, fp.held = 1;
     else if (what == HOST_UP) fp.held = 0;
     else if (what == HOST_MOVE) fp.mx += dx, fp.my += dy, fp.moves++;
@@ -101,9 +102,9 @@ void fake_host(int arg) /* X0 gone, X1 a computer asks to pair (the code on scre
 const char *fake_host_report(void)
 {
     static char s[200];
-    snprintf(s, sizeof s, "host=%s nexts=%d prevs=%d clicks=%d mx=%d my=%d scroll=%d media=%s drags=%d held=%d",
+    snprintf(s, sizeof s, "host=%s nexts=%d prevs=%d clicks=%d mx=%d my=%d scroll=%d media=%s drags=%d held=%d rights=%d",
              fp.host == HOST_ON ? "on" : fp.host == HOST_PAIRING ? "pairing" : "off", fp.nexts, fp.prevs, fp.clicks, fp.mx, fp.my,
-             fp.scroll, fp.media ? fp.media : "-", fp.drags, fp.held);
+             fp.scroll, fp.media ? fp.media : "-", fp.drags, fp.held, fp.rights);
     return s;
 }
 const char *fake_phone_last(void) { return fp.last; }
