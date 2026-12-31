@@ -18,6 +18,7 @@
 #include "freertos/queue.h"
 #include "freertos/task.h"
 #include "extra.h"
+#include "game.h"
 #include "mic.h"
 #include "phone.h"
 #include "power.h"
@@ -76,6 +77,21 @@ static void status(void)
              mic_on() ? mic_db() : -1, shell_timeout(), shell_muted(), sound_level(), ah, am, aon,
              shell_state_text(), (long long)clock_now(), clock_sure());
     put(b);
+}
+
+static void bests(bool clear) /* the best scores by their places in flash (game.h) */
+{
+    games_keep_t k;
+    ui_lock();
+    games_keep(&k);
+    if (clear) memset(k.best, 0, sizeof k.best), games_restore(&k);
+    ui_unlock();
+    if (clear) settings_save();
+    char t[24 + GAMES_BEST * 12];
+    int at = snprintf(t, sizeof t, "@G");
+    for (int i = 0; i < GAMES_BEST; i++) if (k.best[i]) at += snprintf(t + at, sizeof t - at, " %d:%d", i, (int)k.best[i]);
+    snprintf(t + at, sizeof t - at, "\n");
+    put(t);
 }
 
 static void config(void) /* @C: everything the settings page shows */
@@ -165,6 +181,7 @@ static void command(char *line)
     }
     if (!strcmp(c, "trace")) { trace_dump(put); return; }
     if (!strcmp(c, "clock")) { clock_dump(put); return; }
+    if (!strcmp(c, "games")) { bests(n > 1 && !strcmp(arg[1], "clear")); return; }
     if (!strcmp(c, "restart")) esp_restart();
     if (!strcmp(c, "perf")) { perf_dump(put); return; }
     if (!strcmp(c, "shot")) { shot(); return; }

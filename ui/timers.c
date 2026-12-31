@@ -1,6 +1,8 @@
-/* Timer, stopwatch and alarms: three apps, and the screen that rings over everything. */
+/* Timer, stopwatch and alarms: three apps, and the screen that rings over everything. Their look is in dial.c. */
 #include "alarms.h"
+#include "dial.h"
 #include "extra.h"
+#include "game.h"
 #include "power.h"
 #include "shell.h"
 #include "sound.h"
@@ -10,27 +12,28 @@
 
 #define SCR 466
 
-static lv_obj_t *big_ring(lv_obj_t *scr) /* what is left, round the edge */
+#define HOT 0xFF453A /* the last seconds */
+
+static lv_obj_t *page(lv_obj_t *scr)
 {
-    lv_obj_t *a = lv_arc_create(scr);
-    lv_obj_remove_flag(a, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_remove_style(a, NULL, LV_PART_KNOB);
-    lv_obj_set_size(a, 446, 446);
-    lv_obj_center(a);
-    lv_arc_set_bg_angles(a, 0, 360);
-    lv_arc_set_rotation(a, 270);
-    lv_arc_set_range(a, 0, 1000);
-    lv_obj_set_style_arc_width(a, 10, LV_PART_MAIN);
-    lv_obj_set_style_arc_width(a, 10, LV_PART_INDICATOR);
-    lv_obj_set_style_arc_color(a, lv_color_hex(th->faint), LV_PART_MAIN);
-    lv_obj_set_style_arc_color(a, lv_color_hex(th->accent), LV_PART_INDICATOR);
-    return a;
+    lv_obj_t *o = lv_obj_create(scr);
+    lv_obj_remove_style_all(o);
+    lv_obj_set_size(o, SCR, SCR);
+    lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+    return o;
 }
 
-static lv_obj_t *wide_key(lv_obj_t *scr, int x, int y, int w, const char *text, bool main, lv_event_cb_t cb)
+static void clock_text(char *t, size_t n, uint32_t s) /* 5:00 as 05:00, from an hour on 1:05:00 */
 {
-    uint32_t fill = main ? th->accent : th->panel, ink = main ? th_on_accent() : th->text;
-    return th_key(scr, x, y, w, 64, th->small, text, fill, ink, cb, NULL);
+    if (s >= 3600) snprintf(t, n, "%u:%02u:%02u", (unsigned)(s / 3600), (unsigned)(s / 60 % 60), (unsigned)(s % 60));
+    else snprintf(t, n, "%02u:%02u", (unsigned)(s / 60), (unsigned)(s % 60));
+}
+
+static void span_text(char *t, size_t n, int s) /* 1 h 05 min, 5 min, 1 min 30 s */
+{
+    if (s >= 3600) snprintf(t, n, s / 60 % 60 ? "%d h %02d min" : "%d h", s / 3600, s / 60 % 60);
+    else if (s >= 60) snprintf(t, n, s % 60 ? "%d min %02d s" : "%d min", s / 60, s % 60);
+    else snprintf(t, n, "%d s", s);
 }
 
 /* ================= the ringing screen ================= */
@@ -43,7 +46,7 @@ enum { RING_ALARM, RING_TIMER };
 #define SNOOZE_MIN 9
 
 static struct {
-    lv_obj_t *box, *head;
+    lv_obj_t *box, *head, *halo;
     lv_timer_t *beep;
     int kind, rounds;
     uint32_t since;
@@ -56,14 +59,15 @@ static struct {
     uint32_t snooze_at; /* tick */
     int h, m;           /* the one that rings */
     int edit;           /* the open one, -1: the list */
-    lv_obj_t *scr, *days, *next;
+    lv_obj_t *scr, *days, *next, *when;
     lv_timer_t *tick;
 } al = {.list = {{7, 30, ALARM_DAILY, 0}}, .n = 1, .edit = -1};
 static struct {
     int set; /* s, as on the wheels */
     bool running;
     uint32_t end, left; /* the tick it ends at; ms left while it stands */
-    lv_obj_t *scr, *arc, *time, *ends, *wheel[3], *chip[4];
+    bool exact; /* the wheels instead of the bezel */
+    lv_obj_t *scr, *rim, *time, *ends, *wheel[3], *chip[4];
     lv_timer_t *ui;
 } tm_ = {.set = 300, .left = 300000};
 
@@ -108,8 +112,11 @@ static void ring_beep(lv_timer_t *t)
     if (lv_tick_elaps(ring.since) < (ring.kind == RING_ALARM ? ALARM_RING_MS : TIMER_RING_MS)) { sound_play(SFX_ALARM); return; }
     if (ring.kind == RING_ALARM && ++ring.rounds < ALARM_ROUNDS) { alarm_snooze(NULL); return; }
     ring_quiet(); /* the screen stays, dark and silent, until someone looks */
+    lv_anim_delete(ring.halo, NULL);
     if (ring.kind == RING_ALARM) lv_label_set_text(ring.head, th_label("You missed it"));
 }
+
+static void halo_breath(void *o, int32_t v) { lv_obj_set_style_bg_opa(o, (lv_opa_t)v, 0); }
 
 static void ring_start(int kind)
 {
@@ -127,15 +134,29 @@ static void ring_start(int kind)
     th_screen(o);
     lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
     bool alarm = kind == RING_ALARM;
-    ring.head = th_text(o, th->body, th->accent, alarm ? "Alarm" : "Time is up");
-    lv_obj_align(ring.head, LV_ALIGN_TOP_MID, 0, 62);
-    lv_obj_t *t = th_text(o, th->digits, th->text, "");
-    if (alarm) lv_label_set_text_fmt(t, "%02d:%02d", al.h, al.m);
-    else if (tm_.set < 3600) lv_label_set_text_fmt(t, "%02d:%02d", tm_.set / 60, tm_.set % 60);
-    else lv_label_set_text_fmt(t, "%d:%02d:%02d", tm_.set / 3600, tm_.set / 60 % 60, tm_.set % 60), lv_obj_set_style_text_font(t, th->big, 0);
-    lv_obj_align(t, LV_ALIGN_CENTER, 0, -72);
-    wide_key(o, 63, 232, 340, alarm ? "Snooze 9 min" : "Start again", false, alarm ? alarm_snooze : timer_again);
-    wide_key(o, 93, 308, 280, "Stop", true, ring_stop);
+    ring.halo = th_box(o, 0, 0, 108, 108, LV_RADIUS_CIRCLE, th->accent);
+    lv_obj_align(ring.halo, LV_ALIGN_CENTER, 0, -152);
+    lv_anim_t a; /* small and slow: it costs little */
+    lv_anim_init(&a);
+    lv_anim_set_var(&a, ring.halo);
+    lv_anim_set_exec_cb(&a, halo_breath);
+    lv_anim_set_values(&a, 20, 110);
+    lv_anim_set_duration(&a, 800), lv_anim_set_playback_duration(&a, 800);
+    lv_anim_set_repeat_count(&a, LV_ANIM_REPEAT_INFINITE);
+    lv_anim_set_path_cb(&a, lv_anim_path_ease_in_out);
+    lv_anim_start(&a);
+    lv_obj_t *disc = th_box(o, 0, 0, 76, 76, LV_RADIUS_CIRCLE, th->accent), *icon = lv_label_create(disc);
+    lv_obj_align(disc, LV_ALIGN_CENTER, 0, -152);
+    lv_obj_set_style_text_font(icon, DL_ICONS, 0), lv_obj_set_style_text_color(icon, lv_color_hex(th_on_accent()), 0);
+    lv_label_set_text(icon, alarm ? DI_BELL : DI_CLOCK), lv_obj_center(icon);
+    ring.head = dl_label(o, DL_SMALL, th->dim, alarm ? "Alarm" : "Time is up", 0, -80);
+    char t[16];
+    if (alarm) snprintf(t, sizeof t, "%02d:%02d", al.h, al.m);
+    else clock_text(t, sizeof t, (uint32_t)tm_.set);
+    lv_obj_t *time = dl_label(o, strlen(t) > 5 ? &font_apple_96 : &font_face_120, th->text, t, 0, -14);
+    lv_obj_set_style_text_letter_space(time, 0, 0);
+    dl_pill(o, 84, 320, alarm ? DI_MOON : DI_RESET, alarm ? "Snooze 9 min" : "Start again", false, alarm ? alarm_snooze : timer_again);
+    dl_pill(o, 158, 220, NULL, "Stop", true, ring_stop);
 }
 
 bool timers_button(int id)
@@ -167,20 +188,28 @@ static void timer_tick(lv_timer_t *t)
     (void)t;
     if (!tm_.scr || !tm_.time) return;
     uint32_t left = timer_left(), s = (left + 999) / 1000;
-    if (s >= 3600) lv_label_set_text_fmt(tm_.time, "%u:%02u:%02u", (unsigned)(s / 3600), (unsigned)(s / 60 % 60), (unsigned)(s % 60));
-    else lv_label_set_text_fmt(tm_.time, "%02u:%02u", (unsigned)(s / 60), (unsigned)(s % 60));
-    lv_obj_set_style_text_font(tm_.time, s >= 3600 ? th->big : th->digits, 0);
-    lv_arc_set_value(tm_.arc, (int)((uint64_t)left / (uint32_t)tm_.set));
     int at = (int)((shell_local_time() + s) / 60 % 1440);
-    if (tm_.running) lv_label_set_text_fmt(tm_.ends, th_label("Ends at %02d:%02d"), at / 60, at % 60);
-    else lv_label_set_text(tm_.ends, th_label("Paused"));
+    char b[32];
+    bool fresh = timer_fresh(), hot = tm_.running && s <= 10;
+    clock_text(b, sizeof b, s);
+    if (fresh) dl_digits_font(tm_.time, s >= 3600 ? DL_BIG : &font_apple_96); /* between the numbers of the bezel */
+    dl_digits_set(tm_.time, b, !fresh && !tm_.running ? th->dim : hot ? HOT : th->text);
+    if (fresh || tm_.running) snprintf(b, sizeof b, "Ends at %02d:%02d", at / 60, at % 60);
+    else snprintf(b, sizeof b, "Paused");
+    if (strcmp(lv_label_get_text(tm_.ends), th_label(b))) lv_label_set_text(tm_.ends, th_label(b));
+    if (!fresh) dl_rim_set(tm_.rim, 360.0f * (float)left / ((float)tm_.set * 1000), hot ? HOT : tm_.running ? th->accent : game_mix(th->accent, th->bg, 60));
     timer_state();
 }
 
+static const int preset[4] = {60, 180, 300, 600};
 static void timer_chips(void)
 {
-    static const int ps[4] = {60, 180, 300, 600};
-    for (int i = 0; i < 4; i++) th_chip_set(tm_.chip[i], tm_.set == ps[i]);
+    for (int i = 0; i < 4 && !tm_.exact; i++) {
+        bool on = tm_.set == preset[i];
+        if (lv_obj_get_user_data(tm_.chip[i]) == (void *)(intptr_t)(on + 1)) continue; /* the knob comes here at every step */
+        lv_obj_set_user_data(tm_.chip[i], (void *)(intptr_t)(on + 1));
+        th_fill(tm_.chip[i], on ? game_mix(th->accent, th->bg, 34) : dl_soft(), on ? th->text : game_mix(th->text, th->bg, 72));
+    }
 }
 
 static void timer_set(int s)
@@ -188,6 +217,7 @@ static void timer_set(int s)
     tm_.set = s, tm_.left = (uint32_t)s * 1000;
     timer_chips();
     timer_state();
+    timer_tick(NULL);
 }
 
 static void timer_wheel(lv_obj_t *o, int v, bool done)
@@ -198,14 +228,23 @@ static void timer_wheel(lv_obj_t *o, int v, bool done)
     if (done) tools_save();
 }
 
+static void timer_turn(int minutes, bool done) /* the bezel's knob */
+{
+    timer_set(minutes * 60);
+    if (done) tools_save();
+}
+
 static void timer_preset(lv_event_t *e)
 {
     int s = (int)(intptr_t)lv_event_get_user_data(e);
     timer_set(s);
-    th_wheel_set(tm_.wheel[0], 0), th_wheel_set(tm_.wheel[1], s / 60), th_wheel_set(tm_.wheel[2], 0);
+    dl_rim_minutes(tm_.rim, s / 60);
     sound_play(SFX_TAP);
     tools_save();
 }
+
+static void timer_paint(void);
+static void timer_exact(lv_event_t *e) { (void)e; tm_.exact = !tm_.exact, sound_play(SFX_TAP), timer_paint(); }
 
 static void timer_start(lv_event_t *e) /* start, pause, go on */
 {
@@ -229,27 +268,48 @@ static void timer_paint(void)
     if (!tm_.scr) return;
     lv_obj_clean(tm_.scr);
     tm_.time = NULL;
-    if (timer_fresh()) {
-        static const char *const unit[] = {"h", "min", "s"}, *const name[] = {"1m", "3m", "5m", "10m"};
-        static const int ps[4] = {60, 180, 300, 600};
+    lv_obj_t *o = tm_.scr;
+    if (timer_fresh() && tm_.exact) { /* hours, minutes and seconds */
+        static const char *const unit[] = {"hours", "min", "sec"};
+        th_box(o, 45, 142, 376, 76, 24, game_mix(th->text, th->bg, 10));
         for (int i = 0; i < 3; i++) {
-            int x = 71 + i * 112, v = i == 0 ? tm_.set / 3600 : i == 1 ? tm_.set / 60 % 60 : tm_.set % 60;
-            tm_.wheel[i] = th_wheel(tm_.scr, x, 86, 100, i ? 60 : 24, v, timer_wheel);
-            lv_obj_align(th_text(tm_.scr, th->small, th->dim, unit[i]), LV_ALIGN_TOP_MID, x + 50 - SCR / 2, 46);
+            int v = i == 0 ? tm_.set / 3600 : i == 1 ? tm_.set / 60 % 60 : tm_.set % 60;
+            tm_.wheel[i] = th_wheel(o, 57 + i * 120, 85, 112, i ? 60 : 24, v, timer_wheel);
+            dl_label(o, DL_SMALL, th->dim, unit[i], (i - 1) * 120, 58);
         }
-        for (int i = 0; i < 4; i++) tm_.chip[i] = th_chip(tm_.scr, 57 + i * 90, 256, 82, 54, name[i], false, timer_preset, (void *)(intptr_t)ps[i]);
-        timer_chips();
-        wide_key(tm_.scr, 123, 326, 220, "Start", true, timer_start);
+        dl_key(o, 0, 142, 84, DI_CHECK, true, timer_exact);
         timer_state();
         return;
     }
-    tm_.arc = big_ring(tm_.scr);
-    tm_.ends = th_text(tm_.scr, th->small, th->dim, "");
-    lv_obj_align(tm_.ends, LV_ALIGN_TOP_MID, 0, 92);
-    tm_.time = th_text(tm_.scr, th->digits, th->text, "");
-    lv_obj_align(tm_.time, LV_ALIGN_CENTER, 0, -36);
-    wide_key(tm_.scr, 78, 290, 150, "Cancel", false, timer_cancel);
-    wide_key(tm_.scr, 238, 290, 150, tm_.running ? "Pause" : "Go on", true, timer_start);
+    tm_.exact = false;
+    if (timer_fresh()) { /* the bezel sets the minutes; a tap on the time opens the wheels */
+        static const char *const name[] = {"1m", "3m", "5m", "10m"};
+        tm_.ends = dl_label(o, DL_SMALL, th->dim, "", 0, -112);
+        tm_.time = dl_digits(o, &font_apple_96, 0, -52);
+        lv_obj_t *hit = lv_obj_create(o);
+        lv_obj_remove_style_all(hit);
+        lv_obj_set_size(hit, 290, 100), lv_obj_align(hit, LV_ALIGN_CENTER, 0, -52);
+        lv_obj_add_event_cb(hit, timer_exact, LV_EVENT_CLICKED, NULL);
+        for (int i = 0; i < 4; i++) {
+            tm_.chip[i] = th_key(o, 0, 0, 60, 52, DL_SMALL, name[i], dl_soft(), th->text, timer_preset, (void *)(intptr_t)preset[i]);
+            lv_obj_set_style_radius(tm_.chip[i], 26, 0);
+            lv_obj_align(tm_.chip[i], LV_ALIGN_CENTER, -102 + i * 68, 32);
+        }
+        dl_key(o, 0, 112, 84, DI_PLAY, true, timer_start);
+        tm_.rim = dl_rim(o, timer_turn);
+        dl_rim_minutes(tm_.rim, tm_.set / 60);
+        timer_chips();
+        timer_tick(NULL);
+        return;
+    }
+    tm_.rim = dl_rim(o, NULL);
+    char of[32];
+    span_text(of, sizeof of, tm_.set);
+    dl_label(o, DL_BODY, th->accent, of, 0, -112);
+    tm_.time = dl_digits(o, tm_.set >= 3600 ? &font_apple_96 : &font_face_120, 0, -32);
+    tm_.ends = dl_label(o, DL_SMALL, th->dim, "", 0, 44);
+    dl_key(o, -56, 116, 84, DI_CLOSE, false, timer_cancel);
+    dl_key(o, 56, 116, 84, tm_.running ? DI_PAUSE : DI_PLAY, true, timer_start);
     timer_tick(NULL);
 }
 
@@ -264,12 +324,9 @@ static void timer_watch(lv_timer_t *t) /* always there: rings even when the app 
 
 void timer_open(lv_obj_t *scr)
 {
-    tm_.scr = lv_obj_create(scr);
-    lv_obj_remove_style_all(tm_.scr);
-    lv_obj_set_size(tm_.scr, SCR, SCR);
-    lv_obj_remove_flag(tm_.scr, LV_OBJ_FLAG_SCROLLABLE);
+    tm_.scr = page(scr), tm_.exact = false;
     timer_paint();
-    tm_.ui = lv_timer_create(timer_tick, 200, NULL);
+    tm_.ui = lv_timer_create(timer_tick, 100, NULL);
 }
 
 void timer_close(void)
@@ -295,54 +352,45 @@ static struct {
     uint32_t start, acc; /* ms: when it last started, and what came before */
     uint32_t laps[MAX_LAPS];
     int n;
-    lv_obj_t *time, *cs, *rows[3], *left, *right;
+    lv_obj_t *rim, *time, *rows[2], *left, *right;
     lv_timer_t *ui;
-    lv_obj_t *grid; /* terminal */
-    th_cell_t tc[147];
 } sw;
 
 static uint32_t sw_elapsed(void) { return sw.acc + (sw.running ? lv_tick_elaps(sw.start) : 0); }
 
+static uint32_t sw_lap_ms(int i) { return sw.laps[i] - (i ? sw.laps[i - 1] : 0); }
+
 static void sw_draw(lv_timer_t *t)
 {
     (void)t;
-    if (!sw.cs) return;
+    if (!sw.time || (t && !sw.running)) return;
     uint32_t e = sw_elapsed();
-    unsigned s = e / 1000, min = s / 60;
-    char b[32];
-    bool hours = min >= 60; /* 59:59.99, then 1:00:00 */
-    if (TH_TERMINAL) {
-        snprintf(b, sizeof b, "%02u:%02u", hours ? min / 60 % 100 : min, hours ? min % 60 : s % 60);
-        th_blocks_show(sw.grid, sw.tc, b, sw.running || !e ? th->text : th->dim);
-        if (hours) lv_label_set_text_fmt(sw.cs, ":%02u", s % 60);
-    } else {
-        if (hours) snprintf(b, sizeof b, "%u:%02u:%02u", min / 60, min % 60, s % 60);
-        else snprintf(b, sizeof b, "%02u:%02u", min, s % 60);
-        lv_label_set_text(sw.time, b);
-        lv_obj_set_style_text_font(sw.time, hours ? th->big : th->digits, 0);
-        lv_obj_set_style_text_color(sw.time, lv_color_hex(sw.running || !e ? th->text : th->dim), 0);
-        if (hours) lv_label_set_text(sw.cs, "");
-    }
-    if (!hours) lv_label_set_text_fmt(sw.cs, ".%02u", (unsigned)(e / 10 % 100));
+    char b[24];
+    clock_text(b, sizeof b, e / 1000);
+    if (e < 3600000) snprintf(b + 5, sizeof b - 5, ".%02u", (unsigned)(e / 10 % 100)); /* 59:59.99, then 1:00:00 */
+    dl_digits_set(sw.time, b, sw.running || !e ? th->text : th->dim);
+    dl_rim_set(sw.rim, (float)(e % 60000) * .006f, sw.running || !e ? th->accent : game_mix(th->accent, th->bg, 60)); /* once round in a minute */
 }
 
 static void sw_paint(void) /* the keys and the last laps, newest first */
 {
-    if (!sw.cs) return;
+    if (!sw.time) return;
     bool used = sw.running || sw.acc;
-    for (int k = 0; k < 3; k++) {
+    int best = 0;
+    for (int i = 1; i < sw.n; i++) if (sw_lap_ms(i) < sw_lap_ms(best)) best = i;
+    for (int k = 0; k < 2; k++) {
         int i = sw.n - 1 - k;
         if (i < 0) { lv_label_set_text(sw.rows[k], ""); continue; }
-        uint32_t lap = sw.laps[i] - (i ? sw.laps[i - 1] : 0);
-        char name[16], v[24];
-        snprintf(name, sizeof name, "Lap %d", i + 1);
-        snprintf(v, sizeof v, "%02u:%02u.%02u", (unsigned)(lap / 60000), (unsigned)(lap / 1000 % 60), (unsigned)(lap / 10 % 100));
-        if (TH_TERMINAL) th_leader(sw.rows[k], name, v, 234);
-        else lv_label_set_text_fmt(sw.rows[k], "%s   %s", th_label(name), v);
+        uint32_t lap = sw_lap_ms(i);
+        bool fast = sw.n > 1 && i == best;
+        lv_label_set_text_fmt(sw.rows[k], th_label(fast ? "Lap %d   %02u:%02u.%02u   best" : "Lap %d   %02u:%02u.%02u"), i + 1,
+                              (unsigned)(lap / 60000), (unsigned)(lap / 1000 % 60), (unsigned)(lap / 10 % 100));
+        lv_obj_set_style_text_color(sw.rows[k], lv_color_hex(fast ? th->accent : k ? th->dim : th->text), 0);
     }
-    lv_label_set_text(lv_obj_get_child(sw.left, 0), th_label(sw.running ? "Lap" : "Reset"));
+    dl_rim_mark(sw.rim, sw.n ? (float)(sw.laps[sw.n - 1] % 60000) * .006f : -1); /* where the last lap was taken */
+    dl_key_set(sw.left, sw.running ? DI_FLAG : DI_RESET, false);
     lv_obj_set_style_opa(sw.left, used ? LV_OPA_COVER : LV_OPA_40, 0);
-    lv_label_set_text(lv_obj_get_child(sw.right, 0), th_label(sw.running ? "Stop" : used ? "Go on" : "Start"));
+    dl_key_set(sw.right, sw.running ? DI_PAUSE : DI_PLAY, true);
     shell_state("stopwatch run=%d ms=%u laps=%d", sw.running, (unsigned)sw_elapsed(), sw.n);
     sw_draw(NULL);
 }
@@ -378,24 +426,11 @@ bool stopwatch_button(int id) /* top: start, then a lap each time; bottom: stop,
 
 void stopwatch_open(lv_obj_t *scr)
 {
-    int y = 0;
-    if (TH_TERMINAL) {
-        th_blocks(sw.tc, 97, 82, "00:00", 11, 9);
-        sw.grid = th_cells(scr, sw.tc, 147);
-        sw.cs = th_text_at(scr, th->body, th->dim, "", -1, 164);
-        y = 4;
-    } else {
-        sw.time = th_text(scr, th->digits, th->text, "");
-        lv_obj_align(sw.time, LV_ALIGN_CENTER, 0, -112);
-        sw.cs = th_text(scr, th->body, th->dim, "");
-        lv_obj_align(sw.cs, LV_ALIGN_CENTER, 0, -50);
-    }
-    for (int k = 0; k < 3; k++) {
-        sw.rows[k] = th_text(scr, th->small, k ? th->dim : th->text, "");
-        lv_obj_align(sw.rows[k], LV_ALIGN_TOP_MID, 0, 208 + y + k * 27);
-    }
-    sw.left = wide_key(scr, 78, 304, 150, "Reset", false, sw_lap);
-    sw.right = wide_key(scr, 238, 304, 150, "Start", true, sw_go);
+    sw.rim = dl_rim(scr, NULL);
+    sw.time = dl_digits(scr, &font_apple_96, 0, -58);
+    for (int k = 0; k < 2; k++) sw.rows[k] = dl_label(scr, DL_SMALL, th->dim, "", 0, 12 + k * 30);
+    sw.left = dl_key(scr, -56, 116, 84, DI_RESET, false, sw_lap);
+    sw.right = dl_key(scr, 56, 116, 84, DI_PLAY, true, sw_go);
     sw_paint();
     sw.ui = lv_timer_create(sw_draw, 33, NULL);
 }
@@ -403,7 +438,7 @@ void stopwatch_open(lv_obj_t *scr)
 void stopwatch_close(void)
 {
     if (sw.ui) lv_timer_delete(sw.ui);
-    sw.ui = NULL, sw.cs = NULL;
+    sw.ui = NULL, sw.time = NULL;
 }
 
 /* ================= alarms ================= */
@@ -453,14 +488,16 @@ static void alarm_state(void)
     const alarm_t *a = &al.list[al.edit < 0 ? 0 : al.edit];
     shell_state("alarms n=%d edit=%d next=%d first=%d:%02d days=%d on=%d snoozed=%d", al.n, al.edit, next, a->h, a->m, a->days, a->on, al.snoozed);
     if (!al.next) return;
-    char t[48];
+    char t[48], what[16] = "Next alarm in";
     if (al.snoozed) {
         int left = (int)((int32_t)(al.snooze_at - lv_tick_get()) + 59999) / 60000;
-        snprintf(t, sizeof t, "Snooze: %d min", left < 0 ? 0 : left);
-    } else if (next < 0) snprintf(t, sizeof t, "Alarms");
-    else if (next >= 1440) snprintf(t, sizeof t, "In %d d %d h", next / 1440, next / 60 % 24);
-    else snprintf(t, sizeof t, "In %d h %02d min", next / 60, next % 60);
-    lv_label_set_text(al.next, th_label(t));
+        snprintf(what, sizeof what, "Snoozed"), snprintf(t, sizeof t, "%d min", left < 0 ? 0 : left);
+    } else if (next < 0) snprintf(what, sizeof what, "Alarms"), snprintf(t, sizeof t, "All off");
+    else if (next >= 1440) snprintf(t, sizeof t, "%d d %d h", next / 1440, next / 60 % 24);
+    else snprintf(t, sizeof t, "%d h %02d min", next / 60, next % 60);
+    lv_label_set_text(al.next, th_label(what));
+    lv_label_set_text(al.when, th_label(t));
+    lv_obj_set_style_text_color(al.when, lv_color_hex(next < 0 && !al.snoozed ? th->dim : th->accent), 0);
 }
 
 static void alarm_tick(lv_timer_t *t) { (void)t; alarm_state(); }
@@ -480,13 +517,20 @@ static void alarm_edit(lv_event_t *e)
     alarm_paint();
 }
 
+static void alarm_ink(lv_obj_t *row, const alarm_t *a) /* an alarm that is off steps back */
+{
+    lv_obj_set_style_text_color(lv_obj_get_child(row, 0), lv_color_hex(a->on ? th->text : game_mix(th->text, th->bg, 45)), 0);
+    for (int d = 0; d < 7 && a->days; d++)
+        lv_obj_set_style_text_color(lv_obj_get_child(row, 1 + d), lv_color_hex(!(a->days >> d & 1) ? game_mix(th->text, th->bg, 26) : a->on ? th->accent : th->dim), 0);
+}
+
 static void alarm_toggle(lv_event_t *e)
 {
     alarm_t *a = &al.list[(int)(intptr_t)lv_event_get_user_data(e)];
     a->on = !a->on;
-    lv_obj_t *chip = lv_event_get_current_target_obj(e);
-    th_chip_set(chip, a->on);
-    lv_label_set_text(lv_obj_get_child(chip, 0), th_label(a->on ? "On" : "Off"));
+    lv_obj_t *sw_ = lv_event_get_current_target_obj(e);
+    dl_switch_set(sw_, a->on);
+    alarm_ink(lv_obj_get_parent(sw_), a);
     if (!a->on) al.snoozed = false;
     alarm_changed();
     sound_play(a->on ? SFX_OK : SFX_TAP);
@@ -504,12 +548,15 @@ static void alarm_wheel(lv_obj_t *o, int v, bool done)
     if (done) tools_save();
 }
 
+static const char *const day[] = {"M", "T", "W", "T", "F", "S", "S"};
+static void day_set(lv_obj_t *o, bool on) { th_fill(o, on ? th->accent : dl_soft(), on ? th_on_accent() : th->dim); }
+
 static void alarm_day(lv_event_t *e)
 {
     alarm_t *a = &al.list[al.edit];
     int d = (int)(intptr_t)lv_event_get_user_data(e);
     a->days ^= (uint8_t)(1 << d);
-    th_chip_set(lv_event_get_current_target_obj(e), a->days >> d & 1);
+    day_set(lv_event_get_current_target_obj(e), a->days >> d & 1);
     char t[40];
     alarm_days(a->days, t, sizeof t);
     lv_label_set_text(al.days, th_label(t));
@@ -545,43 +592,57 @@ static void alarm_paint(void)
     if (al.edit < 0) {
         lv_obj_t *list = th_list(al.scr, "");
         al.next = lv_obj_get_child(list, 0);
+        lv_obj_set_style_text_font(al.next, DL_SMALL, 0), lv_obj_set_style_pad_bottom(al.next, 0, 0);
+        al.when = th_text(list, DL_BODY, th->accent, "");
+        lv_obj_set_style_pad_bottom(al.when, 10, 0);
         for (int i = 0; i < al.n; i++) {
             const alarm_t *a = &al.list[i];
-            char t[40];
+            char t[8];
             snprintf(t, sizeof t, "%02d:%02d", a->h, a->m);
             lv_obj_t *r = th_row(list, t, NULL, alarm_edit, (void *)(intptr_t)i), *l = lv_obj_get_child(r, 0);
-            lv_obj_set_height(r, 80);
-            lv_obj_set_style_text_font(l, th->body, 0);
-            lv_obj_align(l, LV_ALIGN_LEFT_MID, 20, -15);
-            alarm_days(a->days, t, sizeof t);
-            lv_obj_align(th_text(r, th->small, th->dim, t), LV_ALIGN_LEFT_MID, 20, 17);
-            th_chip(r, 270, 14, 78, 52, a->on ? "On" : "Off", a->on, alarm_toggle, (void *)(intptr_t)i);
+            lv_obj_set_size(r, 372, 112), lv_obj_set_style_radius(r, 34, 0);
+            th_fill(r, game_mix(th->text, th->bg, 10), th->text);
+            lv_obj_set_style_text_font(l, DL_BIG, 0), lv_obj_set_style_text_letter_space(l, 0, 0);
+            lv_obj_align(l, LV_ALIGN_LEFT_MID, 26, -14);
+            if (!a->days) lv_obj_align(th_text(r, DL_SMALL, th->dim, "Once"), LV_ALIGN_LEFT_MID, 28, 32);
+            for (int d = 0; d < 7 && a->days; d++) {
+                lv_obj_t *n = th_text(r, DL_SMALL, th->dim, day[d]);
+                lv_obj_set_width(n, 24), lv_obj_align(n, LV_ALIGN_LEFT_MID, 24 + d * 24, 32);
+            }
+            lv_obj_align(dl_switch(r, a->on, alarm_toggle, (void *)(intptr_t)i), LV_ALIGN_RIGHT_MID, -26, 0);
+            alarm_ink(r, a);
         }
-        if (al.n < ALARMS) th_row(list, "+ New alarm", NULL, alarm_edit, (void *)(intptr_t)al.n);
+        if (al.n < ALARMS) {
+            lv_obj_t *k = dl_key(list, 0, 0, 76, DI_PLUS, !al.n, NULL);
+            lv_obj_add_event_cb(k, alarm_edit, LV_EVENT_CLICKED, (void *)(intptr_t)al.n);
+        }
         alarm_state();
         return;
     }
     const alarm_t *a = &al.list[al.edit];
-    al.days = th_title(al.scr, "");
     char t[40];
     alarm_days(a->days, t, sizeof t);
-    lv_label_set_text(al.days, th_label(t));
-    al_wheel[0] = th_wheel(al.scr, 113, 66, 112, 24, a->h, alarm_wheel);
-    al_wheel[1] = th_wheel(al.scr, 241, 66, 112, 60, a->m, alarm_wheel);
-    static const char *const day[] = {"M", "T", "W", "T", "F", "S", "S"};
-    for (int i = 0; i < 7; i++) th_chip(al.scr, 41 + i * 55, 236, 50, 54, day[i], a->days >> i & 1, alarm_day, (void *)(intptr_t)i);
-    wide_key(al.scr, 78, 310, 150, "Delete", false, alarm_delete);
-    wide_key(al.scr, 238, 310, 150, "Done", true, alarm_done);
+    al.days = dl_label(al.scr, DL_SMALL, th->dim, t, 0, -186);
+    th_box(al.scr, 83, 116, 300, 76, 24, game_mix(th->text, th->bg, 10));
+    dl_label(al.scr, DL_BIG, th->accent, ":", 0, -83);
+    al_wheel[0] = th_wheel(al.scr, 95, 59, 124, 24, a->h, alarm_wheel);
+    al_wheel[1] = th_wheel(al.scr, 247, 59, 124, 60, a->m, alarm_wheel);
+    static const int8_t arc[7] = {-8, -2, 2, 4, 2, -2, -8}; /* they follow the glass a little */
+    for (int i = 0; i < 7; i++) {
+        lv_obj_t *k = th_key(al.scr, 0, 0, 50, 50, DL_SMALL, day[i], dl_soft(), th->text, alarm_day, (void *)(intptr_t)i);
+        lv_obj_set_style_radius(k, 25, 0), lv_obj_set_ext_click_area(k, 3);
+        lv_obj_align(k, LV_ALIGN_CENTER, (i - 3) * 57, 44 + arc[i]);
+        day_set(k, a->days >> i & 1);
+    }
+    dl_key(al.scr, -56, 136, 84, DI_TRASH, false, alarm_delete);
+    dl_key(al.scr, 56, 136, 84, DI_CHECK, true, alarm_done);
     alarm_state();
 }
 
 void alarms_open(lv_obj_t *scr)
 {
     al.edit = -1;
-    al.scr = lv_obj_create(scr);
-    lv_obj_remove_style_all(al.scr);
-    lv_obj_set_size(al.scr, SCR, SCR);
-    lv_obj_remove_flag(al.scr, LV_OBJ_FLAG_SCROLLABLE);
+    al.scr = page(scr);
     alarm_paint();
     al.tick = lv_timer_create(alarm_tick, 5000, NULL);
 }

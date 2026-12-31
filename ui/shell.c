@@ -671,7 +671,7 @@ static void open_app(int i)
         if (old) lv_obj_delete_async(old);
         return;
     }
-    if (apps[i].vertical || apps[i].group) { go(sh.app_scr, true, old != NULL); return; } /* no pull-down, or a key instead (game.c) */
+    if (apps[i].vertical || apps[i].group || apps[i].rim) { go(sh.app_scr, true, old != NULL); return; } /* no pull-down, a key instead (game.c), or the bezel is there */
     lv_obj_t *pill = lv_obj_create(sh.app_scr); /* "pull down to go back" handle */
     lv_obj_remove_style_all(pill);
     lv_obj_set_size(pill, 44, 5);

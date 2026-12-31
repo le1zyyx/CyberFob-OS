@@ -1,4 +1,5 @@
 /* The controls every app shares: keys, chips, the slider with - and +, the number wheel, lists and their rows. */
+#include "dial.h"
 #include "sound.h"
 #include "theme.h"
 #include <math.h>
@@ -191,9 +192,9 @@ lv_obj_t *th_slider(lv_obj_t *parent, int y, int min, int max, int step, int v, 
     return o;
 }
 
-/* ---------- the number wheel: 0..count-1 round and round; the middle reads big, like the menu's lens ---------- */
+/* ---------- the number wheel: 0..count-1 round and round; the middle reads big. The page draws the lens under it ---------- */
 
-#define WH_PITCH 60
+#define WH_PITCH 64
 typedef struct {
     int count, v;
     float pos, speed, from, to; /* rows */
@@ -216,10 +217,6 @@ static void wheel_draw(lv_event_t *e)
     lv_area_t band[3] = {{box.x1, cy - WH_PITCH / 2, box.x2, cy + WH_PITCH / 2 - 1},
                          {box.x1, box.y1, box.x2, cy - WH_PITCH / 2 - 1},
                          {box.x1, cy + WH_PITCH / 2, box.x2, box.y2}};
-    lv_draw_rect_dsc_t r;
-    lv_draw_rect_dsc_init(&r);
-    r.bg_color = lv_color_hex(th->panel), r.radius = th->radius < 16 ? th->radius : 16;
-    lv_draw_rect(layer, &r, &band[0]);
     lv_draw_label_dsc_t d;
     lv_draw_label_dsc_init(&d);
     d.align = LV_TEXT_ALIGN_CENTER, d.text_local = 1;
@@ -227,7 +224,7 @@ static void wheel_draw(lv_event_t *e)
         lv_area_t c = {LV_MAX(clip.x1, band[b].x1), LV_MAX(clip.y1, band[b].y1), LV_MIN(clip.x2, band[b].x2), LV_MIN(clip.y2, band[b].y2)};
         if (c.x1 > c.x2 || c.y1 > c.y2) continue;
         layer->_clip_area = c;
-        d.font = b ? th->body : th->big, d.color = lv_color_hex(b ? th->dim : th->text);
+        d.font = b ? DL_BODY : DL_BIG, d.color = lv_color_hex(b ? th->dim : th->text);
         int h = lv_font_get_line_height(d.font);
         for (int i = mid - 2; i <= mid + 2; i++) {
             char t[12];
@@ -315,7 +312,7 @@ lv_obj_t *th_wheel(lv_obj_t *parent, int x, int y, int w, int count, int v, void
     *wh = (wheel_t){.count = count, .v = v, .pos = (float)v, .cb = cb};
     lv_obj_t *o = lv_obj_create(parent);
     lv_obj_remove_style_all(o);
-    lv_obj_set_size(o, w, WH_PITCH + 2 * 48);
+    lv_obj_set_size(o, w, WH_PITCH + 2 * 64);
     lv_obj_set_pos(o, x, y);
     lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE | LV_OBJ_FLAG_GESTURE_BUBBLE); /* rolling it down is not "back" */
     lv_obj_set_user_data(o, wh);

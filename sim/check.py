@@ -308,12 +308,12 @@ _, st, _, _ = run("0:oqr", 32, "awake_tool", fps=10)
 check("a QR code stays on long enough to scan", int(st["display"]) > 0, st)
 _, st, _, _ = run("0:oqr", 125, "idle_tool", fps=10)
 check("a forgotten QR code lets the screen sleep", st["display"] == "0", st)
-TIMER = "0:otimer 0.8:d188,283 0.9:u 1.2:d233,358 1.3:u" # 3 minutes, start
+TIMER = "0:otimer 0.8:d199,265 0.9:u 1.2:d233,345 1.3:u" # 3 minutes, start
 _, st, state, _ = run(TIMER, 2, "timer_run")
 check("timer: a preset starts", between(state, "set") == 180 and between(state, "run") == 1 and 178 <= between(state, "left") <= 180, state)
 _, st, _, _ = run(TIMER, 130, "timer_dark", fps=10)
 check("a running timer lets the screen sleep", st["display"] == "0", st)
-TIMER = "0:otimer 0.8:d98,283 0.9:u 1.2:d233,358 1.3:u 2:osettings 2.5:B 3.2:B" # 1 minute, start, leave
+TIMER = "0:otimer 0.8:d131,265 0.9:u 1.2:d233,345 1.3:u 2:osettings 2.5:B 3.2:B" # 1 minute, start, leave
 _, st, _, _ = run(TIMER, 58, "timer_quiet", fps=10)
 quiet = st["display"]
 _, st, _, w = run(TIMER, 64, "timer_rings", fps=10, rec=True)
@@ -437,34 +437,45 @@ check("theme previews leave the watch as it was", digest(a2) == digest(b2))
 def app(name, events, key, want, secs=2.4, appid=None):
     _, st, state, _ = run(events, secs, "app")
     check(name, between(state, key) == want, (st["screen"], state))
-app("timer: a flick rolls the minutes", "0:otimer 0.4:d233,164 0.45:m233,140 0.5:m233,104 0.8:u", "set", 360)
-app("timer: a tap above steps back", "0:otimer 0.4:d233,104 0.45:u", "set", 240)
-app("timer: the hours roll round", "0:otimer 0.4:d121,104 0.45:u", "set", 23 * 3600 + 300)
-app("timer: zero does not start", "0:otimer 0.4:d98,283 0.45:u 0.7:d233,104 0.75:u 1.2:d233,358 1.25:u", "run", 0)
-app("timer: pause keeps what is left", "0:otimer 0.4:P 2.4:d313,322 2.45:u", "left", 298, 6)
-app("timer: go on after a pause", "0:otimer 0.4:P 1.4:d313,322 1.45:u 3:d313,322 3.05:u", "run", 1, 4)
-app("timer: cancel goes back to the wheels", "0:otimer 0.4:P 1.4:d150,322 1.45:u", "left", 300)
-_, st, state, _ = run("0:otimer 0.4:d233,164 0.45:m233,240 0.5:m233,300 0.55:m233,420 0.6:u", 2, "wheel_down")
+WHEELS = "0:otimer 0.4:d233,181 0.45:u" # a tap on the time
+app("timer: a flick rolls the minutes", WHEELS + " 0.8:d233,181 0.85:m233,157 0.9:m233,117 1.2:u", "set", 360)
+app("timer: a tap above steps back", WHEELS + " 0.8:d233,117 0.85:u", "set", 240)
+app("timer: the hours roll round", WHEELS + " 0.8:d113,117 0.85:u", "set", 23 * 3600 + 300)
+app("timer: from the wheels back to the bezel", WHEELS + " 0.8:d353,245 0.85:u 1.2:d233,375 1.25:u 1.6:d233,345 1.65:u", "set", 301)
+KNOB = "0:otimer 0.4:d341,46"
+TURN = " 0.5:m420,200 0.6:m400,330 0.7:m233,440 0.8:m60,330 0.9:m40,180 1:m100,60 1.1:m233,20 1.2:m341,46 1.3:m400,120 1.4:u"
+app("timer: the bezel turns to 15 minutes", KNOB + " 0.5:m400,100 0.6:m449,233 0.7:u", "set", 900)
+app("timer: round once more is an hour", KNOB + TURN, "set", 4140)
+app("timer: it does not turn below zero", KNOB + " 0.5:m233,17 0.6:m100,60 0.7:m17,233 0.8:u", "set", 0)
+_, st, state, _ = run("0:otimer 0.4:d150,440 0.45:m230,447 0.5:m320,440 0.55:u", 2, "off_knob")
+check("timer: only the knob turns the bezel", between(state, "set") == 300, state)
+_, st, _, _ = run("0:otimer" + DOWN, 2.2, "timer_back")
+check("timer: a swipe down leaves", st["screen"] == "menu", st)
+app("timer: zero does not start", KNOB + " 0.5:m233,17 0.6:u 1.2:d233,345 1.25:u", "run", 0)
+app("timer: pause keeps what is left", "0:otimer 0.4:P 2.4:d289,349 2.45:u", "left", 298, 6)
+app("timer: go on after a pause", "0:otimer 0.4:P 1.4:d289,349 1.45:u 3:d289,349 3.05:u", "run", 1, 4)
+app("timer: cancel goes back to the bezel", "0:otimer 0.4:P 1.4:d177,349 1.45:u", "left", 300)
+_, st, state, _ = run(WHEELS + " 0.8:d233,181 0.85:m233,240 0.9:m233,300 0.95:m233,420 1:u", 2, "wheel_down")
 check("timer: rolling a wheel down does not leave", st["screen"] == "timer", st)
-ONE = "0:K40 0:otimer 0.4:d98,283 0.45:u 0.8:d233,358 0.85:u"
-_, st, state, _ = run(ONE + " 64:d233,264 64.1:u", 66, "timer_again", fps=10)
+ONE = "0:K40 0:otimer 0.4:d131,265 0.45:u 0.8:d233,345 0.85:u"
+_, st, state, _ = run(ONE + " 64:d233,317 64.1:u", 66, "timer_again", fps=10)
 check("time is up: Start again", between(state, "run") == 1 and between(state, "left") >= 57, state)
-_, st, _, w = run(ONE + " 64:d233,340 64.1:u", 80, "timer_stop", fps=10, rec=True)
+_, st, _, w = run(ONE + " 64:d233,391 64.1:u", 80, "timer_stop", fps=10, rec=True)
 check("time is up: Stop", st["screen"] == "timer" and st["vol"] == "0.40", st)
 
-app("stopwatch: laps", "0:ostopwatch 0.3:d313,336 0.35:u 0.8:d150,336 0.85:u 1.2:d150,336 1.25:u 1.6:d313,336 1.65:u", "laps", 2)
-app("stopwatch: stop stops", "0:ostopwatch 0.3:P 1.3:d313,336 1.35:u", "run", 0)
-app("stopwatch: reset", "0:ostopwatch 0.3:P 1.3:d313,336 1.35:u 1.6:d150,336 1.65:u", "ms", 0)
+app("stopwatch: laps", "0:ostopwatch 0.3:d289,349 0.35:u 0.8:d177,349 0.85:u 1.2:d177,349 1.25:u 1.6:d289,349 1.65:u", "laps", 2)
+app("stopwatch: stop stops", "0:ostopwatch 0.3:P 1.3:d289,349 1.35:u", "run", 0)
+app("stopwatch: reset", "0:ostopwatch 0.3:P 1.3:d289,349 1.35:u 1.6:d177,349 1.65:u", "ms", 0)
 _, st, _, _ = run("0:ostopwatch 0.3:P 1.3:B 1.5:B 1.8:B", 2.4, "sw_btn")
 check("stopwatch: the bottom button stops, resets, leaves", st["screen"] == "menu", st)
 
-app("alarms: on", "0:oalarm 0.4:d350,122 0.45:u", "on", 1)
-app("alarms: the next one is counted from now", "0:oalarm 0.4:d350,122 0.45:u", "next", 19 * 60 + 30)
-app("alarms: a new one", "0:oalarm 0.4:d150,210 0.45:u", "n", 2)
-app("alarms: rolling the time turns it on", "0:oalarm 0.4:d150,122 0.45:u 0.8:d169,204 0.85:u", "on", 1)
-app("alarms: its days", "0:oalarm 0.4:d150,122 0.45:u 0.8:d66,262 0.85:u", "days", 0x7E)
-app("alarms: deleted", "0:oalarm 0.4:d150,122 0.45:u 0.8:d150,340 0.85:u", "n", 0)
-_, st, state, _ = run("0:oalarm 0.4:d150,122 0.45:u" + DOWN.replace("233", "20"), 2.2, "al_back")
+app("alarms: on", "0:oalarm 0.4:d380,190 0.45:u", "on", 1)
+app("alarms: the next one is counted from now", "0:oalarm 0.4:d380,190 0.45:u", "next", 19 * 60 + 30)
+app("alarms: a new one", "0:oalarm 0.4:d233,284 0.45:u", "n", 2)
+app("alarms: rolling the time turns it on", "0:oalarm 0.4:d150,180 0.45:u 0.8:d157,219 0.85:u", "on", 1)
+app("alarms: its days", "0:oalarm 0.4:d150,180 0.45:u 0.8:d62,270 0.85:u", "days", 0x7E)
+app("alarms: deleted", "0:oalarm 0.4:d150,180 0.45:u 0.8:d177,369 0.85:u", "n", 0)
+_, st, state, _ = run("0:oalarm 0.4:d150,180 0.45:u" + DOWN.replace("233", "20"), 2.2, "al_back")
 check("alarms: a swipe down goes to the list", st["screen"] == "alarm" and between(state, "edit") == -1, (st["screen"], state))
 
 # ---------- passwords ----------
@@ -524,11 +535,12 @@ for t in THEMES:
     good += [clean(f"theme {t} weather with data", f"0:H{t} 0:w-12 0.2:oweather"),
              clean(f"theme {t} stopwatch", f"0:H{t} 0.2:ostopwatch 0.5:P 0.8:P 1:P 1.2:P 1.4:P", 1.7),
              clean(f"theme {t} timer runs", f"0:H{t} 0.2:otimer 0.5:P"),
-             clean(f"theme {t} long timer runs", f"0:H{t} 0.2:otimer 0.5:d121,104 0.55:u 1:P", 1.6),
-             clean(f"theme {t} timer rings", f"0:H{t} 0.2:otimer 0.5:d98,283 0.55:u 0.8:P", 64),
-             clean(f"theme {t} alarm rings", f"0:H{t} 0.2:oalarm 0.5:d350,122 0.55:u 0.8:T19.4995", 9),
-             clean(f"theme {t} alarm page", f"0:H{t} 0.2:oalarm 0.5:d150,122 0.55:u"),
-             clean(f"theme {t} alarm list", f"0:H{t} 0.2:oalarm 0.5:d350,122 0.55:u 0.7:d150,210 0.75:u 0.9:d66,262 0.95:u 1.1:d313,340 1.15:u", 1.6),
+             clean(f"theme {t} long timer runs", f"0:H{t} 0.2:otimer 0.5:d233,181 0.55:u 0.8:d113,117 0.85:u 1.1:P", 1.9),
+             clean(f"theme {t} timer wheels", f"0:H{t} 0.2:otimer 0.5:d233,181 0.55:u"),
+             clean(f"theme {t} timer rings", f"0:H{t} 0.2:otimer 0.5:d131,265 0.55:u 0.8:P", 64),
+             clean(f"theme {t} alarm rings", f"0:H{t} 0.2:oalarm 0.5:d380,190 0.55:u 0.8:T19.4995", 9),
+             clean(f"theme {t} alarm page", f"0:H{t} 0.2:oalarm 0.5:d150,180 0.55:u"),
+             clean(f"theme {t} alarm list", f"0:H{t} 0.2:oalarm 0.5:d380,190 0.55:u 0.7:d233,284 0.75:u 0.9:d62,270 0.95:u 1.1:d289,369 1.15:u", 1.6),
              clean(f"theme {t} hidden password", f"0:H{t} 0.2:opass 0.5:d233,106 0.55:u"),
              clean(f"theme {t} long password", f"0:H{t} 0.2:opass 0.5:d200,202 0.55:m230,202 0.6:m400,202 0.65:u"),
              clean(f"theme {t} silent", f"0:H{t} 0.2:odisplay 0.5:d380,220 0.55:m300,220 0.6:m20,220 0.65:u")]
@@ -566,7 +578,7 @@ check("ultra: the seconds move", digest(a) != digest(b))
 a, _, _, _ = run("0:f3 0.5:T22", .8, "jump_a")
 b, _, _, _ = run("0:f3", .8, "jump_b")
 check("a clock set within a second shows at once", digest(a) != digest(b))
-a, _, _, _ = run("0:oalarm 0.5:d350,122 0.55:u 0.8:B 1.2:B 1.5:f0", 2.5, "next_a")
+a, _, _, _ = run("0:oalarm 0.5:d380,190 0.55:u 0.8:B 1.2:B 1.5:f0", 2.5, "next_a")
 b, st, _, _ = run("0:oalarm 0.8:B 1.2:B 1.5:f0", 2.5, "next_b")
 check("ultra: shows the next alarm", st["screen"] == "watch" and digest(a) != digest(b), st)
 a, _, _, _ = run("0:f0 0.5:d380,233 0.55:m330,233 0.6:m250,233 0.65:m60,233", 1, "rain_in")
@@ -642,9 +654,9 @@ def loud(wavp, a, b):
         r = w.getframerate()
         raw = w.readframes(w.getnframes())[int(a * r) * 2:int(b * r) * 2]
     return max((abs(int.from_bytes(raw[i:i + 2], "little", signed=True)) for i in range(0, len(raw), 2)), default=0)
-SET = "0.1:oalarm 0.8:d350,122 0.85:u 1.2:T19.495" # on, then the clock shows 07:29:43
-STOP = "30:d233,340 30.1:u"
-_, st, state, w = run(f"0:K40 {SET} {STOP} 32:d150,122 32.1:u 33:d297,204 33.1:u", 95, "alarm", fps=10, rec=True)
+SET = "0.1:oalarm 0.8:d380,190 0.85:u 1.2:T19.495" # on, then the clock shows 07:29:43
+STOP = "30:d233,391 30.1:u"
+_, st, state, w = run(f"0:K40 {SET} {STOP} 32:d150,180 32.1:u 33:d309,219 33.1:u", 95, "alarm", fps=10, rec=True)
 check("alarm rings", loud(w, 17, 29) > 150, loud(w, 17, 29))
 check("alarm: Stop stops it", loud(w, 40, 70) < 60, loud(w, 40, 70))
 check("alarm: changed on the same day, it rings again", loud(w, 77, 94) > 150, loud(w, 77, 94))
@@ -654,12 +666,12 @@ _, st, _, w = run(f"0:k {SET} {STOP}", 40, "alarm_mute", fps=10, rec=True)
 check("alarm: rings in silent mode and leaves it on", loud(w, 17, 29) > 150 and st["muted"] == "1", (loud(w, 17, 29), st))
 _, _, state, _ = run(f"0:K40 {SET} {STOP}", 40, "alarm_daily", fps=10)
 check("alarm: one for every day stays on", between(state, "on") == 1 and between(state, "snoozed") == 0, state)
-ONCE = SET.replace("0.8:d350,122 0.85:u", "0.3:d150,122 0.35:u " + " ".join(f"{0.4 + i * 0.05:.2f}:d{66 + 55 * i},262 {0.42 + i * 0.05:.2f}:u" for i in range(7)) + " 0.85:d313,340 0.9:u 1:d350,122 1.05:u")
+ONCE = SET.replace("0.8:d380,190 0.85:u", "0.3:d150,180 0.35:u " + " ".join(f"{0.4 + i * 0.05:.2f}:d{62 + 57 * i},272 {0.42 + i * 0.05:.2f}:u" for i in range(7)) + " 0.85:d289,369 0.9:u 1:d380,190 1.05:u")
 _, _, state, _ = run(f"0:K40 {ONCE} {STOP}", 40, "alarm_once", fps=50)
 check("alarm: one for once is off after it rang", between(state, "days") == 0 and between(state, "on") == 0, state)
 _, st, state, w = run(f"0:K40 {SET} 25:P 38:oalarm", 40, "alarm_snooze", fps=10, rec=True)
 check("alarm: a side button snoozes it", between(state, "snoozed") == 1 and loud(w, 27, 38) < 60, (state, loud(w, 27, 38)))
-_, st, state, _ = run(f"0:K40 {SET} 30:d233,264 30.1:u", 580, "alarm_back", fps=10)
+_, st, state, _ = run(f"0:K40 {SET} 30:d233,317 30.1:u", 580, "alarm_back", fps=10)
 check("alarm: it comes back after the snooze", int(st["display"]) == 100 and "Snooze" not in st["lint"], st)
 _, st, _, _ = run(f"0:K40 {SET}", 1700, "alarm_alone", fps=5)
 check("alarm: nobody came: it does not ring for ever", st["display"] == "0" and st["vol"] == "0.40", st)

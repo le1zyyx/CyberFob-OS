@@ -78,6 +78,7 @@ Tried and dropped: drawing in strips in internal RAM (analog 28 -> 55 ms), LVGL'
 - [x] Calculator: bigger keys, delete key, the waiting sign lights up, repeated "=", goes on where you left it
 - [x] Flashlight: the panel at 100% whatever the setting, a cross to exit, drag left / right for light
 - [x] Timer, Stopwatch and Alarms are three apps now: tabs at 48 px did not fit a round screen
+- [x] Their look redone in the faces' letters (`dial.c`): a bezel that turns to set the minutes, wheels behind a tap on the time, icon keys, switches, a new ringing screen
 - [x] "Time is up" screen; up to 5 alarms with days or once, snooze 9 min; a forgotten alarm rings 3 times for 3 min, then stops
 - [x] Light and sound sliders with - and +; silent mode
 - [x] Settings: face and theme pickers with real pictures, screen timeout, messages, Bluetooth

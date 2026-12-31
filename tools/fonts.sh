@@ -47,6 +47,8 @@ face font_face_144 144 onest 500
 face font_face_190 190 onest 700
 # the marks under the numbers of Rings: steps, a runner, a battery in five levels
 conv --size 22 --font $FA -r 0xf54b,0xf70c,0xf240-0xf244 --lv-font-name font_icons_22 -o ui/fonts/font_icons_22.c
+# the keys of the clock apps
+conv --size 34 --font $FA -r 0xf00c,0xf00d,0xf017,0xf024,0xf04b,0xf04c,0xf067,0xf0f3,0xf186,0xf2ea,0xf2ed --lv-font-name font_icons_34 -o ui/fonts/font_icons_34.c
 # the numerals of Typograph and California are our own drawing
 PY=$(command -v /opt/homebrew/bin/python3.14 || command -v python3) # needs Pillow
 $PY tools/numerals.py font_numerals_178 178 0123456789 > ui/fonts/font_numerals_178.c

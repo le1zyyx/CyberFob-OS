@@ -51,7 +51,7 @@ lv_obj_t *th_row(lv_obj_t *list, const char *name, const char *value, lv_event_c
 /* 362x84: text() writes its line; cb gets every step, and done once when the finger leaves */
 lv_obj_t *th_slider(lv_obj_t *parent, int y, int min, int max, int step, int v, void (*text)(char *out, size_t n, int v),
                     void (*cb)(int v, bool done));
-/* 156 px high, 0..count-1; cb gets every number, and done once it rests */
+/* 192 px high, 0..count-1; cb gets every number, and done once it rests */
 lv_obj_t *th_wheel(lv_obj_t *parent, int x, int y, int w, int count, int v, void (*cb)(lv_obj_t *wheel, int v, bool done));
 void th_wheel_set(lv_obj_t *wheel, int v);
 
