@@ -660,6 +660,7 @@ void phone_set_privacy(int mode)
 void phone_note(uint32_t uid, const char *app, const char *title, const char *text, int hour, int min, bool quiet)
 {
     if (privacy == PHONE_PRIV_OFF) return;
+    if (!power_display_on()) quiet = true; /* into the list only: no chime in the night */
     if (!ph.notes && !(ph.notes = calloc(MAX_NOTES, sizeof *ph.notes))) return;
     int i = note_find(uid);
     if (i < 0) { /* newest first; the oldest falls off the end */

@@ -38,7 +38,7 @@ def measure(name, act):
     perf(name)
 
 pump(8)
-cfg = re.findall(rb'@S .*?"face":(\d).*?"theme":(\d)', log)
+cfg = re.findall(rb'@S .*?"face":(\d+).*?"theme":(\d)', log)
 face, theme = (int(v) for v in cfg[-1])
 for t in (2, 4):
     cmd(f"theme {t}", 1.5)

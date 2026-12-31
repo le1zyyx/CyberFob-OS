@@ -77,6 +77,7 @@ static struct {
 } b = {.conn = BLE_HS_CONN_HANDLE_NONE};
 
 static void advertise(void);
+static void tune_soon(void);
 static void step(void);
 static void key(uint8_t bits);
 static void host_take(uint16_t conn);
@@ -441,6 +442,8 @@ static void step(void)
             if (addr_add(b.conn, phones, &phones_n, "phones")) /* a new phone: it may have read the computer's keys */
                 ble_svc_gatt_changed(0x0001, 0xFFFF);
             b.ready = true;
+            trace("iphone on", b.conn);
+            tune_soon();
             ui(ui_link_on, NULL);
             ancs_fetch(); /* what queued up while we were looking around */
             return;
@@ -605,9 +608,8 @@ static void host_take(uint16_t conn)
     host_conn = conn;
     ESP_LOGI(TAG, "a computer connected: the remote is on");
     host_remember(conn); /* next time it is known at once, before it reads the report map */
-    /* 7.5..15 ms between packets: a pointer that keeps up with the hand */
-    struct ble_gap_upd_params p = {.itvl_min = 24, .itvl_max = 40, .latency = 4, .supervision_timeout = 400};
-    ble_gap_update_params(conn, &p);
+    trace("computer on", conn);
+    tune_soon();
     ui(ui_host_on, NULL);
     advertise(); /* the debug page may still come */
 }
@@ -711,11 +713,17 @@ static void phone_take(uint16_t conn)
 static void claim_phone(struct ble_npl_event *ev) { (void)ev; if (pending != BLE_HS_CONN_HANDLE_NONE) phone_take(pending); }
 
 /* Who is it: every Apple device states its kind in GAP's Appearance (category = value >> 6: 1 phone, 2 computer).
+   A phone may find its place taken by a computer that was quicker: the computer moves over.
    Guessing from the order they connect in mixed them up when the iPhone and the Mac came back within a second, and
    a phone taken for a computer is never asked for its notifications. Without an answer: the phone's place if it is
    free (the services found then decide), a computer if not. */
 static void decide(uint16_t c, int cat)
 {
+    if (cat == 1 && b.connected && c != b.conn && !b.is_phone && !phone_known(b.conn)) {
+        uint16_t other = b.conn;
+        b = (typeof(b)){.own_addr = b.own_addr, .conn = BLE_HS_CONN_HANDLE_NONE};
+        host_take(other);
+    }
     bool slot = c == b.conn || !b.connected;
     if (cat > 1 || (cat != 1 && !slot)) { /* anything that is not a phone: a Mac calls itself a "media player" (0x0280) */
         if (c == b.conn) b = (typeof(b)){.own_addr = b.own_addr, .conn = BLE_HS_CONN_HANDLE_NONE}, ui(ui_link_off, NULL);
@@ -734,29 +742,20 @@ static void decide(uint16_t c, int cat)
     step();
 }
 
-static uint16_t who_done = BLE_HS_CONN_HANDLE_NONE;
-static int on_who(uint16_t conn, const struct ble_gatt_error *err, struct ble_gatt_attr *attr, void *arg)
-{
-    if (!err->status && attr) {
-        uint16_t v = 0;
-        ble_hs_mbuf_to_flat(attr->om, &v, sizeof v, NULL);
-        ESP_LOGI(TAG, "it says it is %s (appearance 0x%04x)", v >> 6 == 1 ? "a phone" : v >> 6 ? "not a phone: the computer" : "nothing", v);
-        who_done = conn;
-        decide(conn, v >> 6);
-    } else if (who_done != conn) decide(conn, -1); /* no answer */
-    if (err->status) who_done = BLE_HS_CONN_HANDLE_NONE;
-    return 0;
-}
-
-static void who_is(uint16_t c)
-{
-    if (ble_gattc_read_by_uuid(c, 1, 0xFFFF, BLE_UUID16_DECLARE(0x2A01), on_who, NULL)) decide(c, -1);
-}
-
-/* The same question asked the moment it connects, before any pairing (Appearance needs no encryption): a new
-   computer then pairs as a computer, instead of being shown the iPhone's pairing screen. */
+/* It is asked the moment it connects, before any pairing (Appearance needs no encryption): a new computer then pairs as
+   a computer, instead of being shown the iPhone's pairing screen. Asked once: two such questions at a time get mixed up. */
 static int8_t kind[8]; /* what each connection said it is: Appearance category, 0 not yet */
+static struct { bool asked, encrypted, settled; } link_[8]; /* asked: the question is over, with or without an answer */
 static int kind_of(uint16_t c) { return c < 8 ? kind[c] : 0; }
+
+static void settle(uint16_t c) /* encrypted and asked: now it gets its place */
+{
+    if (c >= 8 || !link_[c].asked || !link_[c].encrypted || link_[c].settled) return;
+    link_[c].settled = true;
+    int k = kind_of(c);
+    if (k <= 0) k = phone_known(c) ? 1 : addr_in(c, hosts, hosts_n) ? 2 : -1; /* it did not say: have we met? */
+    decide(c, k);
+}
 
 static void as_computer(uint16_t c) /* not the phone after all: out of the phone's place, then it pairs or encrypts */
 {
@@ -768,12 +767,15 @@ static void as_computer(uint16_t c) /* not the phone after all: out of the phone
 
 static int on_who_early(uint16_t conn, const struct ble_gatt_error *err, struct ble_gatt_attr *attr, void *arg)
 {
-    if (err->status || !attr || conn >= 8) return 0;
+    if (conn >= 8) return 0;
+    if (err->status) { link_[conn].asked = true, settle(conn); return 0; }
+    if (!attr) return 0;
     uint16_t v = 0;
     ble_hs_mbuf_to_flat(attr->om, &v, sizeof v, NULL);
     kind[conn] = (int8_t)(v >> 6 ? v >> 6 : -1);
     ESP_LOGI(TAG, "connecting: %s (appearance 0x%04x)", v >> 6 == 1 ? "a phone" : v >> 6 ? "not a phone: the computer" : "it does not say", v);
     if (v >> 6 > 1) as_computer(conn);
+    else if (v >> 6 == 1 && conn == pending) phone_take(conn); /* no need to wait for the debug page */
     return 0;
 }
 
@@ -823,8 +825,11 @@ static int gap_event(struct ble_gap_event *e, void *arg)
     switch (e->type) {
     case BLE_GAP_EVENT_CONNECT:
         if (e->connect.status) { advertise(); break; }
-        if (e->connect.conn_handle < 8) since[e->connect.conn_handle] = esp_timer_get_time(), kind[e->connect.conn_handle] = 0;
-        ble_gattc_read_by_uuid(e->connect.conn_handle, 1, 0xFFFF, BLE_UUID16_DECLARE(0x2A01), on_who_early, NULL);
+        if (e->connect.conn_handle < 8) {
+            uint16_t c = e->connect.conn_handle;
+            since[c] = esp_timer_get_time(), kind[c] = 0, memset(&link_[c], 0, sizeof link_[c]);
+            link_[c].asked = ble_gattc_read_by_uuid(c, 1, 0xFFFF, BLE_UUID16_DECLARE(0x2A01), on_who_early, NULL) != 0;
+        }
         if (b.connected || pending != BLE_HS_CONN_HANDLE_NONE) { /* the debug page (it writes to us) or a computer */
             pending2 = e->connect.conn_handle;
             ble_gap_security_initiate(pending2); /* bonded: it just encrypts, then says who it is */
@@ -835,7 +840,17 @@ static int gap_event(struct ble_gap_event *e, void *arg)
         ble_npl_callout_reset(&claim, ble_npl_time_ms_to_ticks32(4000));
         advertise();
         break;
+    case BLE_GAP_EVENT_CONN_UPDATE: {
+        struct ble_gap_conn_desc d;
+        if (e->conn_update.status) trace("params no", e->conn_update.status);
+        else if (!ble_gap_conn_find(e->conn_update.conn_handle, &d)) {
+            trace("wake ms", d.conn_itvl * 5 / 4 * (d.conn_latency + 1)); /* how often our radio must listen */
+            ESP_LOGI(TAG, "link %d: every %d ms, %d may be skipped, lost after %d ms", d.conn_handle, d.conn_itvl * 5 / 4, d.conn_latency, d.supervision_timeout * 10);
+        }
+        break;
+    }
     case BLE_GAP_EVENT_DISCONNECT:
+        trace(e->disconnect.conn.conn_handle == b.conn ? "iphone off" : e->disconnect.conn.conn_handle == host_conn ? "computer off" : "link off", e->disconnect.reason & 0xFF);
         if (e->disconnect.conn.conn_handle == dbg_conn) {
             dbg_conn = BLE_HS_CONN_HANDLE_NONE;
             ESP_LOGI(TAG, "debug page left");
@@ -885,8 +900,8 @@ static int gap_event(struct ble_gap_event *e, void *arg)
         if (c == pending) phone_take(pending); /* the debug page never asks for encryption */
         if (c == pending2) pending2 = BLE_HS_CONN_HANDLE_NONE;
         ESP_LOGI(TAG, "encryption on");
-        if (kind_of(c) > 0) decide(c, kind_of(c)); /* it said so when it connected */
-        else who_is(c);                         /* a phone or a computer: it says so itself */
+        if (c < 8) link_[c].encrypted = true;
+        settle(c);
         break;
     }
     case BLE_GAP_EVENT_REPEAT_PAIRING: { /* the phone forgot us: forget it too and pair again */
@@ -953,23 +968,44 @@ static void bt_act(int what)
     ESP_LOGI(TAG, "forgot every bonded device");
 }
 
-static bool up, quiet; /* the host started; asleep in energy saving: off the air */
+static bool up, dark; /* the host started; the screen is off */
 
-void ble_quiet(bool q)
+/* Lit, a link answers at once. Dark, it stays (messages, calls and the exact time still come) but our radio listens only
+   every 1.8 s. Both within Apple's rules for accessories: interval max * (latency + 1) <= 2 s, three of those < timeout. */
+static const struct ble_gap_upd_params QUICK = {.itvl_min = 24, .itvl_max = 40, .latency = 4, .supervision_timeout = 400},
+                                       SLOW = {.itvl_min = 120, .itvl_max = 144, .latency = 9, .supervision_timeout = 600};
+static struct ble_npl_callout tune_timer;
+static int tune_left;
+static void tune(struct ble_npl_event *ev)
+{
+    (void)ev;
+    const struct ble_gap_upd_params *p = dark ? &SLOW : &QUICK;
+    const uint16_t cs[] = {b.ready ? b.conn : BLE_HS_CONN_HANDLE_NONE, host_conn}; /* not while we look round the phone: it would take a minute */
+    bool more = false;
+    for (int i = 0; i < 2; i++) {
+        struct ble_gap_conn_desc d;
+        if (cs[i] == BLE_HS_CONN_HANDLE_NONE || ble_gap_conn_find(cs[i], &d)) continue;
+        if (d.conn_latency == p->latency && d.conn_itvl >= p->itvl_min && d.conn_itvl <= p->itvl_max) continue;
+        ble_gap_update_params(cs[i], p);
+        more = true;
+    }
+    if (more && --tune_left > 0) ble_npl_callout_reset(&tune_timer, ble_npl_time_ms_to_ticks32(10000)); /* it may refuse: ask again */
+}
+static void tune_soon(void) { tune_left = 4, ble_npl_callout_reset(&tune_timer, ble_npl_time_ms_to_ticks32(300)); }
+
+void ble_dark(bool d)
 {
     if (!up) return;
-    quiet = q;
-    if (!q) { advertise(); ESP_LOGI(TAG, "awake: advertising again"); return; }
-    ble_gap_adv_stop();
-    const uint16_t cs[] = {b.conn, host_conn, dbg_conn, pending, pending2}; /* the iPhone reconnects by itself when we are back */
-    for (unsigned i = 0; i < sizeof cs / sizeof cs[0]; i++)
-        if (cs[i] != BLE_HS_CONN_HANDLE_NONE) ble_gap_terminate(cs[i], BLE_ERR_REM_USER_CONN_TERM);
-    ESP_LOGI(TAG, "asleep: Bluetooth off the air");
+    dark = d;
+    tune_soon();
+    advertise();
 }
 
-static void advertise(void)
+static void advertise(void) /* lit: always there to be found; dark: only while the phone is away, and seldom */
 {
-    if (quiet) return; /* a link that just went down would call us back on air */
+    static bool slow;
+    if (dark && b.connected) { ble_gap_adv_stop(); return; }
+    if (ble_gap_adv_active() && slow != dark) ble_gap_adv_stop();
     static const uint8_t adv[] = {2, 0x01, 0x06,          /* flags: general discoverable, LE only */
                                   3, 0x03, 0x12, 0x18,    /* services: HID */
                                   3, 0x19, 0xC1, 0x03,    /* appearance: keyboard */
@@ -980,6 +1016,8 @@ static void advertise(void)
     ble_gap_adv_rsp_set_data(rsp, sizeof rsp);
     if (ble_gap_adv_active()) return;
     struct ble_gap_adv_params p = {.conn_mode = BLE_GAP_CONN_MODE_UND, .disc_mode = BLE_GAP_DISC_MODE_GEN};
+    slow = dark;
+    if (slow) p.itvl_min = p.itvl_max = BLE_GAP_ADV_ITVL_MS(1022.5); /* one of the intervals Apple asks for */
     int rc = ble_gap_adv_start(b.own_addr, NULL, BLE_HS_FOREVER, &p, gap_event, NULL);
     if (rc) ESP_LOGW(TAG, "advertising failed: %d", rc);
 }
@@ -1031,6 +1069,7 @@ void ble_start(void)
     if (nimble_port_init() != ESP_OK) { ESP_LOGE(TAG, "NimBLE did not start"); return; }
     ble_npl_callout_init(&cts_timer, nimble_port_get_dflt_eventq(), cts_again, NULL);
     ble_npl_callout_init(&again, nimble_port_get_dflt_eventq(), look_again, NULL);
+    ble_npl_callout_init(&tune_timer, nimble_port_get_dflt_eventq(), tune, NULL);
     ble_npl_callout_init(&claim, nimble_port_get_dflt_eventq(), claim_phone, NULL);
     ble_hs_cfg.sync_cb = on_sync;
     ble_hs_cfg.store_status_cb = ble_store_util_status_rr;

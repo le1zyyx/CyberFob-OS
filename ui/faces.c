@@ -57,13 +57,18 @@ static void paint_typograph(void);
 static void paint_solar(void);
 static void ca_hands(bool redraw);
 
-static bool pic_make(int i)
+static bool pic_make(int i, bool must) /* must: it is on the screen now */
 {
     static void (*const paint[FX_COUNT])(void) = {paint_california, paint_rings, paint_typograph, NULL, paint_solar};
     pic_t *p = &f.pic[i];
-    if (!p->buf) p->buf = lv_draw_buf_create(SCR, SCR, lv_display_get_color_format(NULL), 0);
-    if (!p->buf || p->ready) return p->buf != NULL;
-    if (!pt_begin(th->bg)) return false;
+    if (p->ready) return true;
+    for (int k = 0;; k++) { /* no memory: the pictures of the faces out of sight go, then once more */
+        if (!p->buf) p->buf = lv_draw_buf_create(SCR, SCR, lv_display_get_color_format(NULL), 0);
+        if (p->buf && pt_begin(th->bg)) break;
+        if (k || !must) return false;
+        for (int o = 0; o < FX_COUNT; o++)
+            if (o != i && f.pic[o].buf && !lv_obj_is_visible(f.pic[o].obj)) lv_draw_buf_destroy(f.pic[o].buf), f.pic[o].buf = NULL, f.pic[o].ready = false;
+    }
     paint[i]();
     pt_end(p->buf);
     p->ready = true;
@@ -74,7 +79,7 @@ static bool pic_make(int i)
 static void pic_draw(lv_event_t *e)
 {
     int i = (int)(intptr_t)lv_event_get_user_data(e);
-    if (!pic_make(i)) return;
+    if (!pic_make(i, true)) return;
     if (i == FX_CALIFORNIA && f.ca.stale) f.ca.stale = false, ca_hands(false); /* it stood still while another face was shown */
     lv_draw_image_dsc_t d;
     lv_draw_image_dsc_init(&d);
@@ -478,9 +483,10 @@ void fx_second(int sec)
 void fx_tick(int i, bool calm)
 {
     if (i != FX_CALIFORNIA) f.ca.stale = true;
-    else if (!f.ca.stale) ca_hands(true);
+    else if (!f.ca.stale && f.pic[i].ready) ca_hands(true);
+    if (i >= 0 && i < FX_COUNT && f.pic[i].obj && !f.pic[i].ready) { lv_obj_invalidate(f.pic[i].obj); return; } /* there was no memory: try again */
     for (int k = i - 1; calm && k <= i + 1; k += 2)
-        if (k >= 0 && k < FX_COUNT && f.pic[k].obj && !f.pic[k].ready) { pic_make(k); return; } /* one at a time */
+        if (k >= 0 && k < FX_COUNT && f.pic[k].obj && !f.pic[k].ready) { pic_make(k, false); return; } /* one at a time */
 }
 
 void fx_drop(void)

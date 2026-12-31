@@ -66,22 +66,20 @@ static struct {
     float saved_pos; /* where the menu was before the group */
 } sh = {.open = -1, .style = MENU_HONEYCOMB};
 
-static bool icons_stale = true;
-static void icons_build(void) /* the honeycomb's and carousel's sprites: SDF art, slow, so only when needed */
-{
-    if (!icons_stale) return;
-    icons_stale = false;
-    int style = th->icons == ICONS_GLASS ? ICON_STYLE_GLASS : th->icons == ICONS_BLOCKS ? ICON_STYLE_BLOCKS : ICON_STYLE_OUTLINE;
-    for (int i = 0; i < app_total; i++) {
-        if (apps[i].group) continue;
-        uint32_t disc = style == ICON_STYLE_GLASS ? apps[i].color : th->panel;
-        doodle_icon(apps[i].icon, style, disc, th->text, th->faint, (uint32_t *)sh.sprites[apps[i].icon]->data, ICON, ICON);
-        if (i < app_count) lv_obj_invalidate(sh.icons[i]);
-    }
-}
+/* An app's round picture. SDF art: 0.2 s and 90 KB each on the watch, so only the ones really shown, one by one. */
+static uint8_t icon_fresh[ICON_COUNT];
+int shell_icons_kept(void) { int n = 0; for (int i = 0; i < ICON_COUNT; i++) n += sh.sprites[i] != NULL; return n; }
+
 lv_draw_buf_t *shell_icon(int icon)
 {
-    icons_build();
+    if (icon_fresh[icon]) return sh.sprites[icon];
+    if (!sh.sprites[icon]) sh.sprites[icon] = lv_draw_buf_create(ICON, ICON, LV_COLOR_FORMAT_ARGB8888, 0);
+    if (!sh.sprites[icon]) return NULL;
+    int style = th->icons == ICONS_GLASS ? ICON_STYLE_GLASS : th->icons == ICONS_BLOCKS ? ICON_STYLE_BLOCKS : ICON_STYLE_OUTLINE;
+    uint32_t disc = th->panel;
+    for (int i = 0; i < app_total; i++) if (apps[i].icon == icon && style == ICON_STYLE_GLASS) { disc = apps[i].color; break; }
+    doodle_icon(icon, style, disc, th->text, th->faint, (uint32_t *)sh.sprites[icon]->data, ICON, ICON);
+    icon_fresh[icon] = 1;
     return sh.sprites[icon];
 }
 static bool clock_ok = true;
@@ -517,10 +515,10 @@ void shell_set_menu_style(int style)
 {
     sh.style = style;
     sh.vx = sh.vy = 0;
-    if (style != MENU_LIST) icons_build();
     bool list = style == MENU_LIST;
     if (!list && sh.group) sh.group = NULL, sh.lo = 0, sh.n = app_count, sh.pos = sh.saved_pos; /* groups are the list's */
     for (int i = 0; i < app_total; i++) {
+        if (i < app_count && !list) lv_image_set_src(sh.icons[i], shell_icon(apps[i].icon)), lv_image_set_pivot(sh.icons[i], ICON / 2, ICON / 2), lv_obj_invalidate(sh.icons[i]);
         if (i < app_count) lv_obj_set_flag(sh.icons[i], LV_OBJ_FLAG_HIDDEN, list);
         lv_obj_set_flag(sh.rows[i], LV_OBJ_FLAG_HIDDEN, !list);
     }
@@ -576,7 +574,7 @@ static bool group_owner(int i) /* some apps are listed under this one */
 static void restyle_menu(void)
 {
     th_screen(sh.menu_scr);
-    icons_stale = true; /* drawn when a menu style that shows them comes up */
+    memset(icon_fresh, 0, sizeof icon_fresh); /* drawn again when they are shown */
     for (int i = 0; i < app_total; i++) {
         lv_obj_set_style_image_recolor(sh.lens_rows[i], lv_color_hex(TH_TERMINAL ? th->bg : th->text), 0);
         lv_image_set_src(sh.rows[i], NULL), lv_image_set_src(sh.lens_rows[i], NULL); /* the masks are about to change */
@@ -837,10 +835,6 @@ void shell_create(void)
 
     sh.menu_scr = lv_obj_create(NULL);
     lv_obj_remove_flag(sh.menu_scr, LV_OBJ_FLAG_SCROLLABLE);
-    for (int i = 0; i < ICON_COUNT; i++) {
-        sh.sprites[i] = lv_draw_buf_create(ICON, ICON, LV_COLOR_FORMAT_ARGB8888, 0);
-        LV_ASSERT_MALLOC(sh.sprites[i]);
-    }
     /* honeycomb: the first app in the middle, the rest spiralling out ring by ring */
     static const int dirs[6][2] = {{1, 0}, {0, 1}, {-1, 1}, {-1, 0}, {0, -1}, {1, -1}}; /* axial hex steps */
     int n = 0, q = 0, r = 0;
@@ -861,9 +855,7 @@ void shell_create(void)
     sh.lo = 0, sh.n = app_count;
     for (int i = 0; i < app_total; i++) {
         if (i < app_count) {
-            sh.icons[i] = lv_image_create(sh.menu_scr);
-            lv_image_set_src(sh.icons[i], sh.sprites[apps[i].icon]);
-            lv_image_set_pivot(sh.icons[i], ICON / 2, ICON / 2);
+            sh.icons[i] = lv_image_create(sh.menu_scr); /* its picture: shell_set_menu_style */
         }
         sh.rows[i] = lv_image_create(sh.menu_scr); /* a tinted alpha mask, see rows_build */
         lv_obj_set_style_image_recolor_opa(sh.rows[i], LV_OPA_COVER, 0);

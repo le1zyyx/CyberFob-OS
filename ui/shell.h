@@ -29,6 +29,7 @@ bool shell_wants_gyro(void);                            /* the open app reads it
 int shell_battery_level(bool *charging);
 const char *shell_battery_text(void);
 lv_draw_buf_t *shell_icon(int icon);
+int shell_icons_kept(void);                             /* how many of these are in memory */
 int shell_steps(void);
 int shell_steps_goal(void);
 int shell_active(void); /* minutes of walking today */

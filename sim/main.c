@@ -21,6 +21,7 @@
                   r<seed>        the random numbers of the games
                   q<url>         the link in Quick QR
                   Y              next menu style
+                  F<n>           painting a face finds no memory n times
                   Z              "Updating" on top
                   L<0|1|2> N C<0|1> M<0|1>  the fake iPhone
                   X<0|1|2>       the fake computer
@@ -33,6 +34,7 @@
 #include "clock.h"
 #include "extra.h"
 #include "mic.h"
+#include "paint.h"
 #include "lvgl.h"
 #include "src/misc/lv_text_private.h"
 #include "power.h"
@@ -216,6 +218,7 @@ static void run_event(const char *ev)
     else if (ev[0] == 'P') shell_button(FOB_BTN_PWR);
     else if (ev[0] == 'Z') shell_updating();
     else if (ev[0] == 'R') step_reset();
+    else if (ev[0] == 'F') pt_starve = atoi(ev + 1);
     else if (ev[0] == 'Y') shell_set_menu_style((shell_menu_style() + 1) % 3);
     else if (ev[0] == 'H') shell_set_theme(atoi(ev + 1));
     else if (ev[0] == 'L' || ev[0] == 'N' || ev[0] == 'C' || ev[0] == 'M') fake_phone(ev[0], atoi(ev + 1));
@@ -335,9 +338,9 @@ int main(int argc, char **argv)
     lint_screen(lv_layer_top());
     if (!seen_n) lint_screen(lv_screen_active());
     printf("lint: glyphs=%d cyr=%d cross=%d%s\n", lint.glyphs, lint.cyr, lint.cross, lint.what);
-    printf("status: screen=%s face=%d theme=%d steps=%d goal=%d display=%d asleep=%d timeout=%d muted=%d vol=%.2f phone=%s shots=%d %s\n",
+    printf("status: screen=%s face=%d theme=%d steps=%d goal=%d display=%d asleep=%d timeout=%d muted=%d vol=%.2f icons=%d phone=%s shots=%d %s\n",
            shell_where(), watch_face(), theme_index(), step_count(), step_goal(), power_display_level(), power_asleep(),
-           shell_timeout(), shell_muted(), shell_volume(), *fake_phone_last() ? fake_phone_last() : "-", fake_phone_shots(),
+           shell_timeout(), shell_muted(), shell_volume(), shell_icons_kept(), *fake_phone_last() ? fake_phone_last() : "-", fake_phone_shots(),
            fake_host_report());
     printf("state: %s\n", shell_state_text());
     return pclose(ff) ? 1 : 0;

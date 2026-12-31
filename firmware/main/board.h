@@ -17,12 +17,15 @@ bool clock_sure(void);                    /* false after a power-off, until the 
 int64_t clock_now(void);
 void clock_save(int64_t utc);             /* into NVS */
 void clock_dump(void (*out)(const char *)); /* "@T" lines: the time, and how far off each sync found us */
+void trace(const char *what, int v);       /* a rare event, kept over restarts */
+void trace_dump(void (*out)(const char *)); /* "@E utc what value" lines */
 void perf_dump(void (*out)(const char *)); /* "@F": how smooth it was since the last call */
+uint16_t *screen_copy(int *w, int *h);     /* what is on the screen, to be freed; NULL: no memory */
 void touch_fake(int x, int y, bool down); /* a pretend finger, for the bench */
 void usb_nap(int seconds);                /* for tests: leave the USB bus, so the chip sleeps as if it was unplugged */
 
 void ble_start(void); /* the iPhone link: ANCS notifications and calls, AMS music, CTS time */
-void ble_quiet(bool quiet); /* every link down and no advertising (saving energy while asleep); false: back on air */
+void ble_dark(bool dark); /* the screen is off: the links stay but slow down; false: quick again */
 void batlog_dump(void (*out)(const char *)); /* the battery log as "@B seq uptime_s mV % flags lit%" rows, then "@B end" */
 void batlog_clear(void);
 void pmu_dump(void (*out)(const char *)); /* the charger's settings and state as "@P" lines */

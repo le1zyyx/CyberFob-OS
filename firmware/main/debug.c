@@ -9,9 +9,11 @@
 #include "esp_pm.h"
 #include "driver/usb_serial_jtag.h"
 #include "esp_app_desc.h"
+#include "esp_log.h"
 #include "esp_task_wdt.h"
 #include "esp_system.h"
 #include "esp_timer.h"
+#include "mbedtls/base64.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/queue.h"
 #include "freertos/task.h"
@@ -107,6 +109,28 @@ static void field(char *dst, size_t n, char **s) /* the next "|"-separated field
     *s = e ? e + 1 : *s + strlen(*s);
 }
 
+static void shot(void) /* the screen as it is, over USB only: "@I row base64" lines, RGB565 big-endian; tools/shot.py makes a PNG */
+{
+    int w, h;
+    uint16_t *px = screen_copy(&w, &h);
+    if (!px) { put("@I end\n"); return; }
+    static char b[8 + 4 * (480 * 2 / 3 + 1) + 2];
+    esp_log_level_set("*", ESP_LOG_NONE); /* past stdout, which also goes to the slow UART; no log line may come in between */
+    for (int y = 0; y < h; y++) {
+        size_t got = 0;
+        int n = snprintf(b, 8, "@I %d ", y);
+        mbedtls_base64_encode((unsigned char *)b + n, sizeof b - 2 - (size_t)n, &got, (const unsigned char *)(px + y * w), (size_t)w * 2);
+        b[n + got] = '\n';
+        size_t all = (size_t)n + got + 1;
+        for (size_t at = 0; at < all; at += 256) usb_serial_jtag_write_bytes(b + at, all - at < 256 ? all - at : 256, pdMS_TO_TICKS(500)); /* the buffer is 1 KB */
+        if (y % 32 == 0) esp_task_wdt_reset();
+    }
+    free(px);
+    usb_serial_jtag_write_bytes("@I end\n", 7, pdMS_TO_TICKS(500));
+    vTaskDelay(pdMS_TO_TICKS(30));
+    esp_log_level_set("*", ESP_LOG_INFO);
+}
+
 static void command(char *line)
 {
     /* a Quick QR link, with spaces in it: link i service|handle|url (an empty url clears it) */
@@ -139,9 +163,11 @@ static void command(char *line)
         if (n < 3 || !clock_sure()) clock_set((int64_t)(atof(arg[1]) * 1000), CLOCK_PANEL); /* "auto": only if we do not know it */
         config(); return;
     }
+    if (!strcmp(c, "trace")) { trace_dump(put); return; }
     if (!strcmp(c, "clock")) { clock_dump(put); return; }
     if (!strcmp(c, "restart")) esp_restart();
     if (!strcmp(c, "perf")) { perf_dump(put); return; }
+    if (!strcmp(c, "shot")) { shot(); return; }
     if (!strcmp(c, "touch")) { touch_fake(a1, a2, n > 2); return; }
     if (!strcmp(c, "nap") && n > 1) { usb_nap(a1); return; }
     if (!strcmp(c, "weather") && n > 4) {
@@ -176,7 +202,7 @@ static void debug_task(void *arg)
     ble_lines = xQueueCreateWithCaps(8, 160, MALLOC_CAP_SPIRAM); /* internal RAM is the scarce one */
     if (!ble_lines) ble_lines = xQueueCreate(8, 160);
     usb_serial_jtag_driver_config_t cfg = USB_SERIAL_JTAG_DRIVER_CONFIG_DEFAULT();
-    cfg.rx_buffer_size = 512;
+    cfg.rx_buffer_size = 512, cfg.tx_buffer_size = 1024;
     if (usb_serial_jtag_driver_install(&cfg) != ESP_OK) {
         /* keep running for BLE commands and status */
     }

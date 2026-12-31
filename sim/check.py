@@ -585,6 +585,19 @@ def rim(t, secs): # the battery of Analog, at the bottom of the rim
 clear = rim(1, 3)
 check("analog: no hand ever covers the battery", all(rim(t, s) == clear for t in (6.5, 6.5167, 5.4833) for s in (3, 28.5, 29.5)) # the long hand, then the thin one:
       and all(rim(6.5 + 20 / 3600, s) == clear for s in (8, 9, 9.5, 10, 10.5, 11, 12)))
+def heard(ev, secs): # the loudest sound, the screen, what is on top
+    _, st, _, wavp = run(ev, secs, "note", rec=True)
+    return peak(wavp), int(st["display"]), st["screen"]
+loud, dark = heard("0:L2 2:N", 4), heard("0:L2 33:N", 36)
+check("a message chimes while the screen is lit", loud[0] > 200 and loud[2] == "banner", loud)
+check("a message in the dark: no chime, the screen stays off", dark[0] < 50 and dark[1] == 0 and dark[2] != "banner", dark)
+call = heard("0:L2 33:C1", 36)
+check("a call lights the dark screen", call[1] == 100 and call[2] == "call", call)
+icons = [int(run(f"0:H{t} 0.2:o{a}", 1, "icons")[1]["icons"]) for t in (4, 2) for a in ("calc", "remote", "music")]
+check("app icons are drawn one by one, not all at once", icons == [0, 1, 1] * 2, icons) # all of them take 6 s on the watch
+for f, n in ((5, "california"), (6, "rings"), (7, "typograph"), (9, "solar")):
+    a, b = (digest(run(f"0:H4 0:f0 0.2:n4000 {s} 0.4:f{f}", 3, "starve")[0]) for s in ("", "0.4:F2"))
+    check(f"{n}: painted later when there was no memory at first", a == b)
 x, y = (digest(run("0:f5", t, "hand")[0]) for t in (2.0, 2.2))
 check("california: the second hand moves within a second", x != y)
 moves("rings: steps", 6, "", "0.5:n3000")

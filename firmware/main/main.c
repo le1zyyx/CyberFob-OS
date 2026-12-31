@@ -526,7 +526,7 @@ static void sensors_task(void *arg)
     else pmu_dump(log_line);
     int64_t last_tick = 0, last_bat = 0, next_off = 0, usb_moved = 0, last_batlog = esp_timer_get_time();
     int lit = 0, ticks = 0;
-    bool ble_off = false, lit_held = true, usb_held = false, gyro = false;
+    bool ble_slow = false, lit_held = true, usb_held = false, gyro = false;
     batlog_load();
     gpio_config_t io = {.pin_bit_mask = 1ULL << BOOT_GPIO, .mode = GPIO_MODE_INPUT, .pull_up_en = GPIO_PULLUP_ENABLE};
     gpio_config(&io);
@@ -569,10 +569,12 @@ static void sensors_task(void *arg)
         theme_keep();
         int want = power_display_level();
         bool gyro_want = shell_wants_gyro();
-        bool quiet = !want; /* saving energy: Bluetooth sleeps with the screen */
+        bool dark = !want;
+        static bool rang;
+        if (sound_forced() != rang) rang = !rang, trace("ring", rang);
         ui_unlock();
         boot_prev = boot;
-        if (quiet != ble_off) ble_off = quiet, ble_quiet(quiet);
+        if (dark != ble_slow) ble_slow = dark, ble_dark(dark), trace(dark ? "dark" : "lit", bat.pct);
         if (keep_what && now > keep_at && ((!touch.down && !slide_moving()) || now > keep_since + 10000000)) keep_now();
         if (lit_held != (want > 0)) lit_held = want > 0, pm_lit(lit_held);
         if (want != panel_want) panel_want = want, panel_kick();
@@ -897,6 +899,17 @@ static void flush_wait(lv_display_t *d)
 /* a pretend finger over USB, to time the same swipes before and after a change (tools/bench.py) */
 static volatile struct { int x, y; bool on, down; } fake;
 void touch_fake(int x, int y, bool down) { fake.x = x, fake.y = y, fake.down = down, fake.on = true; }
+
+uint16_t *screen_copy(int *w, int *h)
+{
+    uint16_t *px = heap_caps_malloc(LCD_W * LCD_H * 2, MALLOC_CAP_SPIRAM);
+    if (!px) return NULL;
+    ui_lock();
+    memcpy(px, fb, LCD_W * LCD_H * 2);
+    ui_unlock();
+    *w = LCD_W, *h = LCD_H;
+    return px;
+}
 
 void perf_dump(void (*out)(const char *)) /* since the last call */
 {

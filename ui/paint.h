@@ -8,6 +8,7 @@
 #define PT_SIZE 466
 
 /* pt_begin, any of the shapes, pt_end. Angles in degrees, clockwise from 12. a: 0..1 */
+extern int pt_starve; /* for tests: this many times there is no memory */
 bool pt_begin(uint32_t bg); /* false: no memory */
 void pt_end(lv_draw_buf_t *out);
 void pt_mix(int x, int y, uint32_t ink, float a);

@@ -6,11 +6,13 @@
 #define MID (S / 2.0f)
 #define RAD (3.14159265f / 180)
 static uint8_t *px; /* r, g, b */
+int pt_starve;
 
 static inline float clamp01(float v) { return v < 0 ? 0 : v > 1 ? 1 : v; }
 
 bool pt_begin(uint32_t bg)
 {
+    if (pt_starve > 0) { pt_starve--; return false; }
     if (!px) px = lv_malloc(S * S * 3);
     if (!px) return false;
     for (uint8_t *p = px, *end = px + S * S * 3; p < end; p += 3) p[0] = (uint8_t)(bg >> 16), p[1] = (uint8_t)(bg >> 8), p[2] = (uint8_t)bg;

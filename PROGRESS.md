@@ -34,6 +34,7 @@ Facts from the device log (2026-12-30, 892 one-minute rows, old firmware):
 - [x] Show charging on the watchface, in the menu and on a charging screen
 - [x] Lift-to-wake: a turn of the wrist wakes it, walking does not
 - [x] Screen may sleep in every app (60 s to 10 min without a touch)
+- [x] Device: a night asleep on 1.3.1: 94% to 78% in 13.5 h, 1.2% an hour (before: 94% to 0% in 8.7 h). 0.8% an hour at night, 2.3% in the afternoon: not explained yet
 - [ ] Device: charge from low to full, then a battery log of a normal day
 
 ## Phase 2: Bugs and English - done in 1.3.0
@@ -54,8 +55,8 @@ Facts: the 1.75C has no clock chip. The ESP32's own counter keeps the time over 
 - [x] The alarm setting survives restarts (4 of 4)
 - [x] Kyiv time zone, every hour of 2026-2036 checked against the system's time zone data
 - [x] After a power-off the faces say "Time may be wrong" until the first sync
-- [ ] Sync from the iPhone on every connect: written, not seen working yet (needs a paired iPhone near)
-- [ ] A full night: drift from the `clock` log in the morning
+- [x] Sync from the iPhone: seen once, at the first connection; it never came back, see phase 6
+- [x] A full night (1.3.1, 30-31 Dec): 6.5 s behind after 18 h, one iPhone sync at the start. The syncs must correct it
 - [ ] Network time: Phase 8, through the same `clock_set()`
 
 ## Phase 3: Smoothness
@@ -71,7 +72,7 @@ menu scroll 12 ms (35 fps), Matrix face 44 ms, Analog 28 ms.
 - [x] The watch silent on USB after a crash: the Mac kept a dead link, `tools/usb_reset.c` brings it back
 Tried and dropped: drawing in strips in internal RAM (analog 28 -> 55 ms), LVGL's hot code in IRAM (does not fit).
 
-## Phase 4: Daily apps - done in the simulator, not on the watch yet
+## Phase 4: Daily apps - on the watch since 31 Dec
 - [x] Shared keys, chips, sliders, number wheels and lists in `ui/controls.c`, all at least 48 px
 - [x] Passwords: 4-24 long, letters / digits / symbols, the choice is remembered, hidden after 30 s; no history
 - [x] Calculator: bigger keys, delete key, the waiting sign lights up, repeated "=", goes on where you left it
@@ -81,10 +82,12 @@ Tried and dropped: drawing in strips in internal RAM (analog 28 -> 55 ms), LVGL'
 - [x] Light and sound sliders with - and +; silent mode
 - [x] Settings: face and theme pickers with real pictures, screen timeout, messages, Bluetooth
 - [x] Quick QR: codes read by Apple's Vision in all themes (`tools/qr_read.swift`); links over 119 letters gave an empty card, fixed
-- [ ] Device: flash, then: wheels and sliders under a finger, time to draw the previews, flashlight brightness, settings kept after a restart (`tools` in NVS), the old alarm still there
+- [x] Device: every app looks as in the simulator (`tools/shot.py`), settings and the old alarm kept
+- [x] Fixed: the first app icon drew all 30 of them, 6 s without an answer, and they took 3.7 MB; now one by one
+- [ ] Device: wheels and sliders under a finger, flashlight brightness
 - [ ] Device: scan a code from the glass with the iPhone
 
-## Phase 5: Games - done in the simulator, not on the watch yet
+## Phase 5: Games - on the watch since 31 Dec
 - [x] One frame for all games (`ui/game.c`): best score kept in flash for every mode, pause, restart, exit, the end screen. Top button = pause and go on, bottom = out
 - [x] A moving game pauses by itself when the screen goes dark, an alarm rings or a call comes, and waits for the finger after a pause
 - [x] The board games stay as you left them until you open them again (not over a restart)
@@ -96,10 +99,14 @@ Tried and dropped: drawing in strips in internal RAM (analog 28 -> 55 ms), LVGL'
 - [x] Duel: the players take turns, three rounds each, or alone
 - [x] Yes or no: new ring. Magic 8 ball: short answers are large
 - [x] The rules and the watch's moves are apart from the screens (`ui/rules.c`) and tested
-- [ ] Device: speed of Orbit, Ping-pong and Blocks, swipes under a finger, how long Four in a row thinks, bests after a restart
+- [x] Device: Orbit 43, Ping-pong 48 frames a second, Four in a row answers in 0.1 s, bests are there after a restart
+- [ ] Device: swipes under a finger
 
 ## Phase 6: Bluetooth
-- [ ] Stay connected while the screen sleeps, with a slow connection interval
+- [x] The links stay while the screen is dark, the radio listens every 1.8 s; an iPhone that went away finds the watch by slow advertising. Seen with the Mac
+- [x] A computer that was quicker no longer keeps the iPhone from its place; the Mac is known in 0.1 s (was 8 s)
+- [x] Messages in the dark go into the list without a sound, a call lights the screen
+- [ ] Device: the same with the iPhone, then a night: battery and clock
 - [ ] Debug service: only for paired devices
 - [ ] Remote: faster interval and gyro reads, smoothing, acceleration, touchpad mode
 - [ ] Camera and music with iPhone
@@ -107,7 +114,7 @@ Tried and dropped: drawing in strips in internal RAM (analog 28 -> 55 ms), LVGL'
 - [ ] Find the watch from the iPhone (idea: a reminder called "Find watch" makes it ring)
 - [ ] Device: iPhone 16 and MacBook Air M4
 
-## Phase 7: Faces and themes - in the simulator, not on the watch yet
+## Phase 7: Faces and themes - on the watch since 31 Dec
 - [x] Faces: Ultra (new, in place of Cyberpunk: seconds round the rim, battery, steps, next alarm), Matrix (real falling glyphs, dark behind the time), Analog (new: sunray dial, batons, steps, date, battery on the rim where no hand reaches it), Minimal and Sport with large digits (`font_face_*`)
 - [x] Page dots only for a moment after a swipe
 - [x] Themes: 6 in place of 8. Instrument is now Ultra, Nothing is now Silence, Slate is now Titanium; saved numbers still work. Matrix is soft green on black
@@ -116,7 +123,9 @@ Tried and dropped: drawing in strips in internal RAM (analog 28 -> 55 ms), LVGL'
 - [x] Own numerals for California and Typograph, drawn by `tools/numerals.py`
 - [x] Minutes of walking today (a minute with 60 steps or more, goal 30), kept in flash as `active`
 - [x] Fixed: a clock set to the same hour and minute of another day kept the old date; new weather waited for the next minute
-- [ ] Device: time to paint a new face, free PSRAM with all ten, California's second hand, minutes of walking on a real walk
+- [x] Device: painting a face takes 0.25-0.6 s once, 6.1 MB PSRAM free (was 2.4), swipes 36-38 frames a second, California 15 steps a second
+- [x] Fixed: Solar, Rings and Typograph came up without their picture when memory ran out; now it is freed and painted again
+- [ ] Device: minutes of walking on a real walk
 - [ ] `docs/index.html` and `docs/debug.html`: the new names, together with the next release
 - [ ] Device: how smooth Ultra, Matrix and Analog are, how readable they are in daylight
 - [ ] Decide on the honeycomb and carousel menus (they exist in `shell.c`, no theme uses them)
