@@ -12,6 +12,7 @@
 
 #define SCR 466
 #define TICK_MOST 200 /* a hitch slows the game down, it does not jump */
+#define CARD_MS 400 /* a finger still busy with the game does not press the card that comes up under it */
 #define END_MS 800 /* a look at the last position before the card */
 
 static games_keep_t keep;
@@ -21,7 +22,8 @@ static struct {
     lv_obj_t *scr, *top, *head, *sub, *hint, *foot, *card;
     lv_timer_t *tick, *end;
     int phase, score;
-    bool new_best, unsaved;
+    uint32_t card_at;
+    bool new_best, unsaved, touched;
     uint32_t last;
     char title[32], big[16], state[96];
 } gm;
@@ -115,8 +117,9 @@ static void begin(void)
     look();
 }
 
-static void restart_cb(lv_event_t *e) { (void)e; sound_play(SFX_TAP); begin(); }
-static void exit_cb(lv_event_t *e) { (void)e; shell_menu(); }
+static bool hasty(void) { return gm.g && gm.card && lv_tick_elaps(gm.card_at) < CARD_MS; }
+static void restart_cb(lv_event_t *e) { (void)e; if (hasty()) return; sound_play(SFX_TAP); begin(); }
+static void exit_cb(lv_event_t *e) { (void)e; if (!hasty()) shell_menu(); }
 
 static void resume(void)
 {
@@ -129,6 +132,7 @@ static void resume_cb(lv_event_t *e) { (void)e; sound_play(SFX_TAP); resume(); }
 static void card(const char *title, const char *big, bool paused)
 {
     if (gm.card) lv_obj_delete(gm.card);
+    gm.card_at = lv_tick_get();
     lv_obj_t *o = gm.card = th_box(gm.scr, 0, 0, SCR, SCR, 0, th->bg);
     lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE); /* the board under it takes nothing */
     lv_obj_t *t = th_text(o, th->body, big[0] ? th->accent : th->text, title);
@@ -251,6 +255,8 @@ static void touch_cb(lv_event_t *e)
     int what = code == LV_EVENT_PRESSED ? GAME_DOWN : code == LV_EVENT_PRESSING ? GAME_MOVE : code == LV_EVENT_LONG_PRESSED ? GAME_HOLD : GAME_UP;
     lv_point_t p;
     lv_indev_get_point(in, &p);
+    if (what == GAME_MOVE && !gm.touched) gm.g->touch(GAME_DOWN, p.x, p.y); /* it slid here from a key: LVGL does not say "pressed" */
+    gm.touched = what != GAME_UP;
     gm.g->touch(what, p.x, p.y);
 }
 
@@ -279,6 +285,7 @@ void game_open(lv_obj_t *scr, game_t *g)
     lv_obj_align(gm.hint, LV_ALIGN_TOP_MID, 0, g->hint_y);
     gm.foot = th_key(scr, SCR / 2 - 113, GAME_FOOT_Y, 226, 48, th->small, "", th->panel, th->text, foot_cb, NULL);
     gm.top = top_key(scr, top_cb);
+    lv_obj_remove_flag(gm.top, LV_OBJ_FLAG_PRESS_LOCK), lv_obj_remove_flag(gm.foot, LV_OBJ_FLAG_PRESS_LOCK); /* a swipe that starts on a key is a swipe */
     lv_obj_add_flag(scr, LV_OBJ_FLAG_CLICKABLE);
     static const lv_event_code_t codes[] = {LV_EVENT_PRESSED, LV_EVENT_PRESSING, LV_EVENT_LONG_PRESSED, LV_EVENT_RELEASED, LV_EVENT_PRESS_LOST};
     for (int i = 0; i < 5; i++) lv_obj_add_event_cb(scr, touch_cb, codes[i], NULL);

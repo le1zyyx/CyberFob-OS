@@ -11,6 +11,13 @@
 
 #define SCR 466
 
+static bool near_press(int what, int x, int y) /* a finger rolls a little: that is still a tap on the cell it came down on */
+{
+    static lv_point_t at;
+    if (what == GAME_DOWN) at = (lv_point_t){x, y};
+    return abs(x - at.x) < 24 && abs(y - at.y) < 24;
+}
+
 static uint32_t cell_ink(void) { return game_mix(th->text, th->panel, 9); } /* a cell that can be told from the glass */
 
 /* ================= 2048 ================= */
@@ -139,7 +146,7 @@ static void g48_touch(int what, int x, int y) /* the move comes as soon as the d
     g48_go(abs(dx) > abs(dy) ? dx > 0 : dy > 0 ? 3 : 2);
 }
 
-static game_t g48_game = {.at = AT_2048, .keeps = true, .fresh = g48_fresh, .draw = g48_draw, .touch = g48_touch};
+static game_t g48_game = {.at = AT_2048, .hint = "Swipe to move", .hint_y = 412, .keeps = true, .fresh = g48_fresh, .draw = g48_draw, .touch = g48_touch};
 
 void g_2048_open(lv_obj_t *scr)
 {
@@ -294,9 +301,10 @@ static void mn_touch(int what, int x, int y)
 {
     int cx = (x - MN_X) / MN_CELL, cy = (y - MN_Y) / MN_CELL;
     int i = x < MN_X || y < MN_Y || cx >= MN_N || cy >= MN_N ? -1 : cy * MN_N + cx;
+    bool near = near_press(what, x, y);
     if (what == GAME_DOWN) mn.down = i;
-    else if (i != mn.down) mn.down = -1;
-    if (mn.down < 0) return;
+    else if (!near) mn.down = -1;
+    if ((i = mn.down) < 0) return;
     if (what == GAME_HOLD) mn.down = -1, mn_mark(i);
     else if (what == GAME_UP) mn.down = -1, mn.flagging ? mn_mark(i) : mn_tap(i);
 }
@@ -461,6 +469,18 @@ static void blk_drop(void)
     lv_anim_start(&a);
 }
 
+static int blk_near(int id, int left, int top) /* the place under the piece, or the nearest one it fits in, less than a cell away */
+{
+    float fx = (float)(left - BLK_X) / BLK_CELL, fy = (float)(top - BLK_Y) / BLK_CELL, least = 0.85f * 0.85f;
+    int at = -1;
+    for (int cy = (int)floorf(fy); cy <= (int)floorf(fy) + 1; cy++)
+        for (int cx = (int)floorf(fx); cx <= (int)floorf(fx) + 1; cx++) {
+            float d = (cx - fx) * (cx - fx) + (cy - fy) * (cy - fy);
+            if (d < least && blk_fits(blk.b, id, cx, cy)) least = d, at = cy * BLK_N + cx;
+        }
+    return at;
+}
+
 static void blk_touch(int what, int x, int y)
 {
     if (blk.lines) return; /* the lines are going */
@@ -479,13 +499,12 @@ static void blk_touch(int what, int x, int y)
     const blk_shape_t *p = &blk_shapes[blk.piece[blk.drag]];
     int left = x - p->w * BLK_CELL / 2, top = y - BLK_LIFT - p->h * BLK_CELL / 2;
     lv_obj_set_pos(blk.held, left, top);
-    int cx = (int)floorf((float)(left - BLK_X) / BLK_CELL + 0.5f), cy = (int)floorf((float)(top - BLK_Y) / BLK_CELL + 0.5f);
-    int at = blk_fits(blk.b, blk.piece[blk.drag], cx, cy) ? cy * BLK_N + cx : -1;
+    int at = blk_near(blk.piece[blk.drag], left, top);
     if (what == GAME_DOWN) blk.at = at, blk_draw();
     else if (at != blk.at) blk.at = at, blk_board();
 }
 
-static game_t blk_game = {.at = AT_BLOCKS, .keeps = true, .fresh = blk_fresh, .draw = blk_draw, .touch = blk_touch};
+static game_t blk_game = {.at = AT_BLOCKS, .hint = "Drag a piece", .hint_y = 424, .keeps = true, .fresh = blk_fresh, .draw = blk_draw, .touch = blk_touch};
 
 void g_block_open(lv_obj_t *scr)
 {
@@ -608,8 +627,10 @@ static void xo_touch(int what, int x, int y)
 {
     int cx = (x - XO_X) / XO_CELL, cy = (y - XO_Y) / XO_CELL;
     int c = x < XO_X || y < XO_Y || cx > 2 || cy > 2 ? -1 : cy * 3 + cx;
+    bool near = near_press(what, x, y);
     if (what == GAME_DOWN) xo.down = c;
-    if (what != GAME_UP || c < 0 || c != xo.down || xo.st.b[c] || (xo.turn && !XO_FRIEND)) return;
+    c = xo.down;
+    if (what != GAME_UP || c < 0 || !near || xo.st.b[c] || (xo.turn && !XO_FRIEND)) return;
     game_go();
     xo_move(xo.turn, c);
     xo_wait();
@@ -761,8 +782,9 @@ static void c4_fresh(void)
 static void c4_touch(int what, int x, int y)
 {
     if (c4.cell >= 0 || (c4.turn && !C4_FRIEND)) return;
-    int col = x < C4_X || y < C4_Y - 12 || y > C4_Y + C4_ROWS * C4_CELL + 12 ? -1 : (x - C4_X) / C4_CELL;
-    if (col >= C4_COLS || (col >= 0 && c4_row(c4.b, col) < 0)) col = -1;
+    int w = C4_COLS * C4_CELL, in = x - C4_X; /* a finger beside the board means the column at its edge */
+    int col = in < -30 || in >= w + 30 || y < C4_Y - 12 || y > C4_Y + C4_ROWS * C4_CELL + 12 ? -1 : LV_CLAMP(0, in, w - 1) / C4_CELL;
+    if ((col >= 0 && c4_row(c4.b, col) < 0)) col = -1;
     if (what == GAME_UP) {
         if (c4.col < 0) return;
         game_go();

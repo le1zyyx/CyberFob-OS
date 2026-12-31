@@ -102,6 +102,8 @@ Tried and dropped: drawing in strips in internal RAM (analog 28 -> 55 ms), LVGL'
 - [x] Yes or no: new ring. Magic 8 ball: short answers are large
 - [x] The rules and the watch's moves are apart from the screens (`ui/rules.c`) and tested
 - [x] Device: Orbit 43, Ping-pong 48 frames a second, Four in a row answers in 0.1 s, bests are there after a restart
+- [x] Played by touch in the simulator: a swipe may start on the pause or mode key, a finger may roll over a cell's border (Mines, Tic-tac-toe), the edge columns of Four in a row reach past the board, a piece in Blocks finds the nearest place it fits, the end card ignores the first 0.4 s, 2048 and Blocks say what to do
+- [x] Game sounds 40% quieter, the calculator is silent
 - [ ] Device: swipes under a finger
 
 ## Phase 6: Bluetooth

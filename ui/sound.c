@@ -43,26 +43,26 @@ static void compose(phrase_t *p, int id)
         add(p, 1850, 1600, .008f, 0, .045f, 0);
         break;
     case SFX_POP:
-        add(p, 520, 840, .055f, 0, .12f, 0);
-        add(p, 1040, 980, .030f, 0, .035f, 0);
+        add(p, 520, 840, .055f, 0, .07f, 0);
+        add(p, 1040, 980, .030f, 0, .02f, 0);
         break;
     case SFX_OK:
-        add(p, 659, 659, .085f, .025f, .11f, 0);
-        add(p, 880, 880, .13f, 0, .11f, 0);
+        add(p, 659, 659, .085f, .025f, .065f, 0);
+        add(p, 880, 880, .13f, 0, .065f, 0);
         break;
     case SFX_ERR:
-        add(p, 370, 330, .11f, .03f, .10f, 1);
-        add(p, 277, 247, .16f, 0, .09f, 1);
+        add(p, 370, 330, .11f, .03f, .06f, 1);
+        add(p, 277, 247, .16f, 0, .055f, 1);
         break;
     case SFX_WIN:
-        add(p, 523, 523, .09f, .02f, .12f, 0);
-        add(p, 659, 659, .09f, .02f, .12f, 0);
-        add(p, 784, 784, .09f, .02f, .12f, 0);
-        add(p, 1046, 1046, .22f, 0, .13f, 0);
+        add(p, 523, 523, .09f, .02f, .07f, 0);
+        add(p, 659, 659, .09f, .02f, .07f, 0);
+        add(p, 784, 784, .09f, .02f, .07f, 0);
+        add(p, 1046, 1046, .22f, 0, .075f, 0);
         break;
     case SFX_LOSE:
-        add(p, 392, 370, .13f, .03f, .10f, 1);
-        add(p, 294, 262, .24f, 0, .09f, 1);
+        add(p, 392, 370, .13f, .03f, .06f, 1);
+        add(p, 294, 262, .24f, 0, .055f, 1);
         break;
     case SFX_NOTE1: case SFX_NOTE2: case SFX_NOTE3: case SFX_NOTE4: { /* a chord, note by note: none sounds wrong next to another */
         static const float f[4] = {523.25f, 659.25f, 783.99f, 1046.50f};
