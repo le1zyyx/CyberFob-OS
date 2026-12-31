@@ -62,21 +62,18 @@ static void rim_draw(lv_event_t *e)
     lv_draw_arc_dsc_t a;
     lv_draw_arc_dsc_init(&a);
     a.center.x = (int)ox, a.center.y = (int)oy, a.radius = (uint16_t)(R_ARC + W_ARC / 2), a.width = W_ARC;
-    a.color = lv_color_hex(game_mix(r->ink, th->bg, 17)), a.start_angle = 0, a.end_angle = 360;
-    bool edge = far_corner(&clip, ox, oy) > R_ARC - W_ARC; /* a big arc costs a lot even where nothing of it shows */
-    if (edge) lv_draw_arc(layer, &a);
-    if (edge && r->deg > 0.5f) { /* it gets brighter on its way round, like Rings */
-        lv_draw_arc_dsc_t p = a;
-        for (int s = 0; s < r->deg; s += 15) {
+    bool edge = far_corner(&clip, ox, oy) > R_ARC - W_ARC;
+    for (int bright = 0; bright < 2 && edge; bright++) { /* in short pieces: a big arc costs a lot even where nothing of it shows */
+        int from = bright ? 0 : (int)r->deg / 15 * 15, to = bright ? (int)ceilf(r->deg) : 360;
+        for (int s = from; s < to && (!bright || r->deg > .5f); s += 15) {
             float mid = (s + 7.5f) * RAD;
-            if (!seen(&clip, ox + sinf(mid) * R_ARC, oy - cosf(mid) * R_ARC, 46)) continue;
-            p.color = lv_color_hex(game_mix(r->ink, th->bg, 66 + s * 34 / 360));
-            p.start_angle = (270 + s) % 360, p.end_angle = (270 + (int)fminf(s + 16, ceilf(r->deg))) % 360;
-            if (r->deg >= 360 && s == 345) p.end_angle = 270;
-            lv_draw_arc(layer, &p);
+            if (!seen(&clip, ox + sinf(mid) * R_ARC, oy - cosf(mid) * R_ARC, 40)) continue;
+            a.color = lv_color_hex(game_mix(r->ink, th->bg, bright ? 66 + s * 34 / 360 : 17)); /* brighter on its way round, like Rings */
+            a.start_angle = (270 + s) % 360, a.end_angle = (270 + LV_MIN(s + 16, to)) % 360; /* a degree over the next piece: no seam */
+            lv_draw_arc(layer, &a);
         }
-        spot(layer, ox, oy - R_ARC, W_ARC / 2, game_mix(r->ink, th->bg, 66), LV_OPA_COVER);
     }
+    if (edge && r->deg > .5f) spot(layer, ox, oy - R_ARC, W_ARC / 2, game_mix(r->ink, th->bg, 66), LV_OPA_COVER);
     lv_draw_line_dsc_t t;
     lv_draw_line_dsc_init(&t);
     t.round_start = t.round_end = 1;
@@ -146,14 +143,16 @@ void dl_rim_set(lv_obj_t *o, float deg, uint32_t ink)
     r->deg = deg, r->ink = ink;
 }
 
-void dl_rim_minutes(lv_obj_t *o, int minutes)
+static void rim_to(lv_obj_t *o, int minutes, float exact) /* exact: where the knob is, between two minutes while it is dragged */
 {
     rim_t *r = lv_obj_get_user_data(o);
     bool hour = (minutes >= 60) != (r->minutes >= 60);
     r->minutes = minutes;
     if (hour) dirty(o, 0, 1, 156);
-    dl_rim_set(o, minutes % 60 || !minutes ? minutes % 60 * 6 : 360, r->ink);
+    float turn = fmodf(exact, 60);
+    dl_rim_set(o, turn > 0 || exact <= 0 ? turn * 6 : 360, r->ink);
 }
+void dl_rim_minutes(lv_obj_t *o, int minutes) { rim_to(o, minutes, (float)minutes); }
 
 void dl_rim_mark(lv_obj_t *o, float deg)
 {
@@ -197,12 +196,14 @@ static void rim_input(lv_event_t *e)
         r->total += apart(d, r->at) / 6, r->at = d;
         r->total = fmaxf(0, fminf(r->total, 23 * 60 + 59));
         int m = (int)lroundf(r->total);
-        if (m == r->minutes) return;
-        dl_rim_minutes(o, m);
+        bool step = m != r->minutes;
+        rim_to(o, m, r->total);
+        if (!step) return;
         sound_play(SFX_TICK);
         r->turn(m, false);
         return;
     }
+    dl_rim_minutes(o, r->minutes); /* it settles on the minute */
     r->turn(r->minutes, true);
 }
 

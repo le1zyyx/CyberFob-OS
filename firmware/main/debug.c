@@ -181,6 +181,7 @@ static void command(char *line)
     }
     if (!strcmp(c, "trace")) { trace_dump(put); return; }
     if (!strcmp(c, "clock")) { clock_dump(put); return; }
+    if (!strcmp(c, "bonds")) { ble_bonds(put); return; }
     if (!strcmp(c, "games")) { bests(n > 1 && !strcmp(arg[1], "clear")); return; }
     if (!strcmp(c, "restart")) esp_restart();
     if (!strcmp(c, "perf")) { perf_dump(put); return; }

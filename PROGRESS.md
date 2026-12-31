@@ -79,6 +79,7 @@ Tried and dropped: drawing in strips in internal RAM (analog 28 -> 55 ms), LVGL'
 - [x] Flashlight: the panel at 100% whatever the setting, a cross to exit, drag left / right for light
 - [x] Timer, Stopwatch and Alarms are three apps now: tabs at 48 px did not fit a round screen
 - [x] Their look redone in the faces' letters (`dial.c`): a bezel that turns to set the minutes, wheels behind a tap on the time, icon keys, switches, a new ringing screen
+- [x] Device: the bezel follows the finger at 35 fps (was 19); an alarm rang and lit the sleeping watch without USB, 4 s after the minute (it looks every 5 s)
 - [x] "Time is up" screen; up to 5 alarms with days or once, snooze 9 min; a forgotten alarm rings 3 times for 3 min, then stops
 - [x] Light and sound sliders with - and +; silent mode
 - [x] Settings: face and theme pickers with real pictures, screen timeout, messages, Bluetooth
@@ -107,6 +108,7 @@ Tried and dropped: drawing in strips in internal RAM (analog 28 -> 55 ms), LVGL'
 - [x] The links stay while the screen is dark, the radio listens every 1.8 s; an iPhone that went away finds the watch by slow advertising. Seen with the Mac
 - [x] A computer that was quicker no longer keeps the iPhone from its place; the Mac is known in 0.1 s (was 8 s)
 - [x] Messages in the dark go into the list without a sound, a call lights the screen
+- [ ] Open: after a restart of the watch the iPhone came back three times, hung up at once (reason 19) and gave up. Its keys are kept and the watch can be found. `bonds` and `trace` ("came", "keys fit", "no keys") show the next try
 - [ ] Device: the same with the iPhone, then a night: battery and clock
 - [ ] Debug service: only for paired devices
 - [ ] Remote: faster interval and gyro reads, smoothing, acceleration, touchpad mode

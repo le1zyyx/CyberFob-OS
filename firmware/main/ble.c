@@ -820,6 +820,33 @@ void ble_debug_send(const char *s, int n) /* notifications as big as the link al
 }
 
 /* ---------- GAP ---------- */
+static bool met(uint16_t c) /* do we hold the keys of the one behind this link */
+{
+    struct ble_gap_conn_desc d;
+    struct ble_store_value_sec v;
+    if (ble_gap_conn_find(c, &d)) return false;
+    struct ble_store_key_sec k = {.peer_addr = d.peer_id_addr};
+    return !ble_store_read_peer_sec(&k, &v);
+}
+
+static int bond_line(int type, union ble_store_value *v, void *put)
+{
+    const struct ble_store_value_sec *s = &v->sec;
+    char t[96];
+    snprintf(t, sizeof t, "@B %s ..:%02x type %d ltk=%d irk=%d sc=%d auth=%d\n", type == BLE_STORE_OBJ_TYPE_PEER_SEC ? "theirs" : "ours", s->peer_addr.val[0],
+             s->peer_addr.type, s->ltk_present, s->irk_present, s->sc, s->authenticated);
+    ((void (*)(const char *))put)(t);
+    return 0;
+}
+void ble_bonds(void (*put)(const char *)) /* whom we are paired with; the addresses stay masked */
+{
+    ble_store_iterate(BLE_STORE_OBJ_TYPE_PEER_SEC, bond_line, (void *)put);
+    ble_store_iterate(BLE_STORE_OBJ_TYPE_OUR_SEC, bond_line, (void *)put);
+    char t[56];
+    snprintf(t, sizeof t, "@B phones %d computers %d, can be found: %d\n", phones_n, hosts_n, ble_gap_adv_active());
+    put(t);
+}
+
 static int gap_event(struct ble_gap_event *e, void *arg)
 {
     switch (e->type) {
@@ -827,6 +854,7 @@ static int gap_event(struct ble_gap_event *e, void *arg)
         if (e->connect.status) { advertise(); break; }
         if (e->connect.conn_handle < 8) {
             uint16_t c = e->connect.conn_handle;
+            trace(met(c) ? "came: known" : "came: new", c);
             since[c] = esp_timer_get_time(), kind[c] = 0, memset(&link_[c], 0, sizeof link_[c]);
             link_[c].asked = ble_gattc_read_by_uuid(c, 1, 0xFFFF, BLE_UUID16_DECLARE(0x2A01), on_who_early, NULL) != 0;
         }
@@ -892,6 +920,7 @@ static int gap_event(struct ble_gap_event *e, void *arg)
         uint16_t c = e->enc_change.conn_handle;
         if (c == host_conn) break; /* the computer again */
         if (e->enc_change.status) {
+            trace("no keys", e->enc_change.status);
             ESP_LOGI(TAG, "encryption failed");
             if (c == b.conn) ui(ui_link_off, NULL);
             if (c == pending2) pending2 = BLE_HS_CONN_HANDLE_NONE, ui(ui_host_off, NULL);
@@ -900,12 +929,14 @@ static int gap_event(struct ble_gap_event *e, void *arg)
         if (c == pending) phone_take(pending); /* the debug page never asks for encryption */
         if (c == pending2) pending2 = BLE_HS_CONN_HANDLE_NONE;
         ESP_LOGI(TAG, "encryption on");
+        trace("keys fit", c);
         if (c < 8) link_[c].encrypted = true;
         settle(c);
         break;
     }
     case BLE_GAP_EVENT_REPEAT_PAIRING: { /* the phone forgot us: forget it too and pair again */
         struct ble_gap_conn_desc d;
+        trace("pairs again", e->repeat_pairing.conn_handle);
         if (!ble_gap_conn_find(e->repeat_pairing.conn_handle, &d)) ble_store_util_delete_peer(&d.peer_id_addr);
         return BLE_GAP_REPEAT_PAIRING_RETRY;
     }
