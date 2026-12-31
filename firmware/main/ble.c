@@ -233,9 +233,49 @@ static void ams_update(const uint8_t *d, int len) /* entity, attribute, flags, v
 }
 
 /* ---------- commands from the UI (called in the LVGL task) ---------- */
+/* One at a time, in order: the stack takes only a few requests at once and would lose the rest of a burst. */
+static uint8_t rcq[48];
+static int rcq_n;
+static bool rcq_busy;
+static portMUX_TYPE rcq_mux = portMUX_INITIALIZER_UNLOCKED;
+static void rc_next(void);
+
+static int on_rc(uint16_t conn, const struct ble_gatt_error *err, struct ble_gatt_attr *attr, void *arg)
+{
+    if (err->status == BLE_HS_ENOTCONN) { taskENTER_CRITICAL(&rcq_mux); rcq_n = 0; taskEXIT_CRITICAL(&rcq_mux); }
+    rc_next();
+    return 0;
+}
+
+static void rc_next(void)
+{
+    static uint8_t c; /* one write at a time */
+    taskENTER_CRITICAL(&rcq_mux);
+    rcq_busy = rcq_n > 0;
+    if (rcq_busy) c = rcq[0], memmove(rcq, rcq + 1, --rcq_n);
+    taskEXIT_CRITICAL(&rcq_mux);
+    if (!rcq_busy) return;
+    if (!b.rc || ble_gattc_write_flat(b.conn, b.rc, &c, 1, on_rc, NULL)) {
+        taskENTER_CRITICAL(&rcq_mux);
+        rcq_n = 0, rcq_busy = false;
+        taskEXIT_CRITICAL(&rcq_mux);
+        ESP_LOGW(TAG, "the iPhone took no command");
+    }
+}
+
+static void rc_send(uint8_t c)
+{
+    taskENTER_CRITICAL(&rcq_mux);
+    if (rcq_n < (int)sizeof rcq) rcq[rcq_n++] = c;
+    bool idle = !rcq_busy;
+    rcq_busy = true;
+    taskEXIT_CRITICAL(&rcq_mux);
+    if (idle) rc_next();
+}
+
 static void command(int cmd, uint32_t uid)
 {
-    static const uint8_t remote[] = {[PHONE_PLAY_PAUSE] = 2, [PHONE_NEXT] = 3, [PHONE_PREV] = 4, [PHONE_VOL_UP] = 5, [PHONE_VOL_DOWN] = 6};
+    static const uint8_t remote[] = {[PHONE_PLAY_PAUSE] = 2, [PHONE_NEXT] = 3, [PHONE_PREV] = 4, [PHONE_VOL_UP] = 5, [PHONE_VOL_DOWN] = 6, [PHONE_PLAY] = 0, [PHONE_PAUSE] = 1};
     switch (cmd) {
     case PHONE_NOTE_DISMISS: ancs_action(uid, 1); break;
     case PHONE_CALL_ANSWER: ancs_action(uid, 0); break;
@@ -245,7 +285,9 @@ static void command(int cmd, uint32_t uid)
     case PHONE_PREV:
     case PHONE_VOL_UP:
     case PHONE_VOL_DOWN:
-        if (b.rc) ble_gattc_write_flat(b.conn, b.rc, &remote[cmd], 1, NULL, NULL);
+    case PHONE_PLAY:
+    case PHONE_PAUSE:
+        if (b.rc) rc_send(remote[cmd]);
         break;
     case PHONE_PAIR_OK:
     case PHONE_PAIR_CANCEL:
@@ -693,6 +735,23 @@ static uint16_t pending2 = BLE_HS_CONN_HANDLE_NONE; /* came while the phone was 
 static int64_t since[8]; /* when each connection came (handles are small numbers), for the Bluetooth page */
 static struct ble_npl_callout claim;
 static void advertise(void);
+static bool met(uint16_t c);
+static struct { bool asked, encrypted, settled, wait; } link_[8]; /* asked: the question is over, with or without an answer */
+
+/* One we know encrypts by itself within a moment; asking it as well at the same time is only a last resort. */
+static struct ble_npl_callout late;
+static void secure(uint16_t c)
+{
+    if (c < 8 && link_[c].encrypted) return;
+    if (c < 8 && met(c)) { link_[c].wait = true, ble_npl_callout_reset(&late, ble_npl_time_ms_to_ticks32(2000)); return; }
+    ble_gap_security_initiate(c);
+}
+static void secure_late(struct ble_npl_event *ev)
+{
+    (void)ev;
+    for (uint16_t c = 0; c < 8; c++)
+        if (link_[c].wait && !link_[c].encrypted) link_[c].wait = false, trace("we ask", c), ble_gap_security_initiate(c);
+}
 
 static void phone_take(uint16_t conn)
 {
@@ -700,14 +759,14 @@ static void phone_take(uint16_t conn)
     pending = BLE_HS_CONN_HANDLE_NONE;
     if (b.connected && b.conn != conn) { /* the phone's place is taken: ask this one to encrypt, then it says who it is */
         pending2 = conn;
-        ble_gap_security_initiate(conn);
+        secure(conn);
         return;
     }
     b = (typeof(b)){.own_addr = b.own_addr, .conn = conn, .connected = true};
     q_n = 0, fetching = false;
     ESP_LOGI(TAG, "connected");
     ble_gattc_exchange_mtu(b.conn, NULL, NULL);
-    ble_gap_security_initiate(b.conn); /* bonded: just encrypts; new: the pairing dialog on the phone */
+    secure(b.conn); /* bonded: just encrypts; new: the pairing dialog on the phone */
     advertise();                       /* the debug page may still come */
 }
 static void claim_phone(struct ble_npl_event *ev) { (void)ev; if (pending != BLE_HS_CONN_HANDLE_NONE) phone_take(pending); }
@@ -745,7 +804,6 @@ static void decide(uint16_t c, int cat)
 /* It is asked the moment it connects, before any pairing (Appearance needs no encryption): a new computer then pairs as
    a computer, instead of being shown the iPhone's pairing screen. Asked once: two such questions at a time get mixed up. */
 static int8_t kind[8]; /* what each connection said it is: Appearance category, 0 not yet */
-static struct { bool asked, encrypted, settled; } link_[8]; /* asked: the question is over, with or without an answer */
 static int kind_of(uint16_t c) { return c < 8 ? kind[c] : 0; }
 
 static void settle(uint16_t c) /* encrypted and asked: now it gets its place */
@@ -762,7 +820,7 @@ static void as_computer(uint16_t c) /* not the phone after all: out of the phone
     if (c != pending) return;
     ble_npl_callout_stop(&claim);
     pending = BLE_HS_CONN_HANDLE_NONE, pending2 = c;
-    ble_gap_security_initiate(c);
+    secure(c);
 }
 
 static int on_who_early(uint16_t conn, const struct ble_gatt_error *err, struct ble_gatt_attr *attr, void *arg)
@@ -860,7 +918,7 @@ static int gap_event(struct ble_gap_event *e, void *arg)
         }
         if (b.connected || pending != BLE_HS_CONN_HANDLE_NONE) { /* the debug page (it writes to us) or a computer */
             pending2 = e->connect.conn_handle;
-            ble_gap_security_initiate(pending2); /* bonded: it just encrypts, then says who it is */
+            secure(pending2); /* bonded: it just encrypts, then says who it is */
             advertise();
             break;
         }
@@ -879,6 +937,12 @@ static int gap_event(struct ble_gap_event *e, void *arg)
     }
     case BLE_GAP_EVENT_DISCONNECT:
         trace(e->disconnect.conn.conn_handle == b.conn ? "iphone off" : e->disconnect.conn.conn_handle == host_conn ? "computer off" : "link off", e->disconnect.reason & 0xFF);
+        if (e->disconnect.conn.conn_handle < 8) {
+            uint16_t c = e->disconnect.conn.conn_handle;
+            link_[c].wait = false;
+            int64_t ms = (esp_timer_get_time() - since[c]) / 1000;
+            if (ms < 10000) trace("it lived ms", (int)ms);
+        }
         if (e->disconnect.conn.conn_handle == dbg_conn) {
             dbg_conn = BLE_HS_CONN_HANDLE_NONE;
             ESP_LOGI(TAG, "debug page left");
@@ -926,11 +990,11 @@ static int gap_event(struct ble_gap_event *e, void *arg)
             if (c == pending2) pending2 = BLE_HS_CONN_HANDLE_NONE, ui(ui_host_off, NULL);
             break;
         }
+        if (c < 8) link_[c].encrypted = true;
         if (c == pending) phone_take(pending); /* the debug page never asks for encryption */
         if (c == pending2) pending2 = BLE_HS_CONN_HANDLE_NONE;
         ESP_LOGI(TAG, "encryption on");
         trace("keys fit", c);
-        if (c < 8) link_[c].encrypted = true;
         settle(c);
         break;
     }
@@ -1032,9 +1096,23 @@ void ble_dark(bool d)
     advertise();
 }
 
+/* After a restart the phone still holds the old link until it times out (6 s, see SLOW). It comes back at once all the
+   same, finds itself connected twice, hangs up and gives up. So we stay quiet until the old link is surely dead. */
+#define OLD_LINK_MS 8000
+static bool on_air;
+static struct ble_npl_callout air;
+static void go_on_air(struct ble_npl_event *ev)
+{
+    (void)ev;
+    on_air = true;
+    advertise();
+    ESP_LOGI(TAG, "advertising as CyberFob");
+}
+
 static void advertise(void) /* lit: always there to be found; dark: only while the phone is away, and seldom */
 {
     static bool slow;
+    if (!on_air) return;
     if (dark && b.connected) { ble_gap_adv_stop(); return; }
     if (ble_gap_adv_active() && slow != dark) ble_gap_adv_stop();
     static const uint8_t adv[] = {2, 0x01, 0x06,          /* flags: general discoverable, LE only */
@@ -1075,8 +1153,9 @@ static void on_sync(void)
 {
     ble_hs_id_infer_auto(0, &b.own_addr);
     gatt_layout_check();
-    advertise();
-    ESP_LOGI(TAG, "advertising as CyberFob");
+    int64_t left = OLD_LINK_MS - esp_timer_get_time() / 1000;
+    if (left > 0 && phones_n && !on_air) ble_npl_callout_reset(&air, ble_npl_time_ms_to_ticks32((uint32_t)left));
+    else go_on_air(NULL);
 }
 
 static void host_task(void *arg)
@@ -1102,6 +1181,8 @@ void ble_start(void)
     ble_npl_callout_init(&again, nimble_port_get_dflt_eventq(), look_again, NULL);
     ble_npl_callout_init(&tune_timer, nimble_port_get_dflt_eventq(), tune, NULL);
     ble_npl_callout_init(&claim, nimble_port_get_dflt_eventq(), claim_phone, NULL);
+    ble_npl_callout_init(&late, nimble_port_get_dflt_eventq(), secure_late, NULL);
+    ble_npl_callout_init(&air, nimble_port_get_dflt_eventq(), go_on_air, NULL);
     ble_hs_cfg.sync_cb = on_sync;
     ble_hs_cfg.store_status_cb = ble_store_util_status_rr;
     ble_hs_cfg.sm_io_cap = BLE_HS_IO_DISPLAY_YESNO; /* numeric comparison: secure, and one button press */

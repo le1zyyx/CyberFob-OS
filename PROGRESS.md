@@ -108,12 +108,14 @@ Tried and dropped: drawing in strips in internal RAM (analog 28 -> 55 ms), LVGL'
 - [x] The links stay while the screen is dark, the radio listens every 1.8 s; an iPhone that went away finds the watch by slow advertising. Seen with the Mac
 - [x] A computer that was quicker no longer keeps the iPhone from its place; the Mac is known in 0.1 s (was 8 s)
 - [x] Messages in the dark go into the list without a sound, a call lights the screen
-- [ ] Open: after a restart of the watch the iPhone came back three times, hung up at once (reason 19) and gave up. Its keys are kept and the watch can be found. `bonds` and `trace` ("came", "keys fit", "no keys") show the next try
-- [ ] Device: the same with the iPhone, then a night: battery and clock
+- [x] Device: the iPhone stays connected through screen off and on, and through 5 minutes of real sleep without USB
+- [ ] Open: after a restart of the watch the iPhone came back within 4 s, hung up before encryption (reason 19) and gave up. Likely it still held the old link (6 s). The watch now stays quiet for 8 s after a start and lets a known phone encrypt first. Not proven with the iPhone yet
+- [ ] Device: a night with the iPhone connected: battery and clock
 - [ ] Debug service: only for paired devices
 - [ ] Remote: faster interval and gyro reads, smoothing, acceleration, touchpad mode
 - [ ] Camera and music with iPhone
-- [ ] "Play Sound on iPhone": the loudest alert iOS allows
+- [x] Find iPhone: only the iPhone plays, a step louder each time; Stop, leaving the app, a pause on the iPhone or 30 s end it and bring the volume back. Before, it toggled play and volume on the Mac too and had no Stop
+- [ ] Device: Find iPhone with the real iPhone
 - [ ] Find the watch from the iPhone (idea: a reminder called "Find watch" makes it ring)
 - [ ] Device: iPhone 16 and MacBook Air M4
 
